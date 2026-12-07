@@ -8,11 +8,122 @@
   function load() {
     try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch { return {}; }
   }
-  function save() { localStorage.setItem(STORE_KEY, JSON.stringify(log)); }
+  function save(fromSync) {
+    localStorage.setItem(STORE_KEY, JSON.stringify(log));
+    if (!fromSync) Sync.schedule();
+  }
+  // entry() her değişiklikten hemen önce çağrılır: güncelleme zamanını işaretle (eşitleme için)
   function entry(date) {
     if (!log[date]) log[date] = { ex: {} };
+    log[date].u = Date.now();
     return log[date];
   }
+  // Gün bazında birleştir: hangi cihazda daha yeni değiştiyse o kazanır
+  function merge(a, b) {
+    const out = { ...a };
+    for (const [d, e] of Object.entries(b || {})) {
+      if (!out[d] || (e?.u || 0) > (out[d].u || 0)) out[d] = e;
+    }
+    return out;
+  }
+
+  // ---------- GitHub Gist eşitleme ----------
+  const Sync = (() => {
+    const TOKEN_KEY = "fitness-gh-token", GIST_KEY = "fitness-gist-id", FILE = "antrenman-takip.json";
+    const API = "https://api.github.com";
+    let timer = null, busy = false, again = false;
+    let status = { state: "off", msg: "Kapalı" };
+    const token = () => localStorage.getItem(TOKEN_KEY);
+    const gistId = () => localStorage.getItem(GIST_KEY);
+    const enabled = () => !!(token() && gistId());
+
+    async function gh(path, opts = {}) {
+      const r = await fetch(API + path, {
+        ...opts,
+        cache: "no-store",
+        headers: { Authorization: "Bearer " + token(), Accept: "application/vnd.github+json", ...(opts.body ? { "Content-Type": "application/json" } : {}) },
+      });
+      if (r.status === 401) throw new Error("Anahtar geçersiz veya süresi dolmuş");
+      if (r.status === 404) throw new Error("Gist bulunamadı / erişim yok");
+      if (!r.ok) throw new Error("GitHub hatası " + r.status);
+      return r.json();
+    }
+    function setStatus(state, msg) {
+      status = { state, msg };
+      const el = document.getElementById("syncDot");
+      if (el) { el.className = "sync-dot " + state; el.title = msg; }
+      const t = document.getElementById("syncStatus");
+      if (t) t.textContent = msg;
+    }
+    async function readRemote() {
+      const g = await gh("/gists/" + gistId());
+      const f = g.files?.[FILE];
+      if (!f) return {};
+      let txt = f.content;
+      if (f.truncated) txt = await (await fetch(f.raw_url, { cache: "no-store" })).text();
+      try { return JSON.parse(txt || "{}"); } catch { return {}; }
+    }
+    async function run() {
+      if (!enabled()) return;
+      if (busy) { again = true; return; }
+      busy = true;
+      setStatus("busy", "Eşitleniyor…");
+      try {
+        const remote = await readRemote();
+        const merged = merge(log, remote);
+        const changedLocal = JSON.stringify(merged) !== JSON.stringify(log);
+        const changedRemote = JSON.stringify(merged) !== JSON.stringify(remote);
+        if (changedLocal) { log = merged; save(true); renderAll(true, true); }
+        if (changedRemote) {
+          await gh("/gists/" + gistId(), { method: "PATCH", body: JSON.stringify({ files: { [FILE]: { content: JSON.stringify(log) } } }) });
+        }
+        setStatus("ok", "Eşitlendi " + new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }));
+      } catch (e) {
+        setStatus("err", navigator.onLine ? "Hata: " + e.message : "İnternet yok – sonra eşitlenecek");
+      } finally {
+        busy = false;
+        if (again) { again = false; schedule(500); }
+      }
+    }
+    function schedule(ms = 2500) {
+      if (!enabled()) return;
+      setStatus("pending", "Değişiklik var…");
+      clearTimeout(timer);
+      timer = setTimeout(run, ms);
+    }
+    async function connect(tok) {
+      localStorage.setItem(TOKEN_KEY, tok.trim());
+      try {
+        // Bu hesapta daha önce açılmış eşitleme dosyası var mı? (diğer cihaz)
+        let found = null;
+        for (let page = 1; page <= 5 && !found; page++) {
+          const list = await gh(`/gists?per_page=100&page=${page}`);
+          found = list.find((g) => g.files && g.files[FILE]);
+          if (list.length < 100) break;
+        }
+        if (!found) {
+          found = await gh("/gists", { method: "POST", body: JSON.stringify({ description: "Antrenman Takip verileri (otomatik)", public: false, files: { [FILE]: { content: JSON.stringify(log) } } }) });
+        }
+        localStorage.setItem(GIST_KEY, found.id);
+        await run();
+        return true;
+      } catch (e) {
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem(GIST_KEY);
+        setStatus("err", "Bağlanamadı: " + e.message);
+        return false;
+      }
+    }
+    function disconnect() {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(GIST_KEY);
+      setStatus("off", "Kapalı");
+    }
+    window.addEventListener("online", () => schedule(500));
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") schedule(300); });
+    window.addEventListener("pagehide", () => { if (timer) run(); });
+    return { schedule, run, connect, disconnect, enabled, status: () => status };
+  })();
 
   // ---------- Dates ----------
   const pad = (n) => String(n).padStart(2, "0");
@@ -110,13 +221,8 @@
       </div>
       <div class="card">
         <div class="check-row">
-          <input type="checkbox" id="knee" ${e.knee ? "checked" : ""}>
-          <label for="knee">Dizimde sertlik / şişlik / batma var<span class="tag">Menisküs kontrolü – sabah</span></label>
-        </div>
-        ${e.knee ? `<div class="knee-warn">⚠️ Bugün eğimi <b>sıfıra indir</b> veya <b>eliptik bisiklete</b> geç.</div>` : ""}
-        <div class="check-row">
           <input type="checkbox" id="cardioAM" ${e.cardioAM ? "checked" : ""}>
-          <label for="cardioAM">Sabah kardiyo<span class="tag">${e.knee ? "25–30 dk – eğim 0 veya eliptik" : CARDIO_MORNING}</span></label>
+          <label for="cardioAM">Sabah kardiyo<span class="tag">${CARDIO_MORNING}</span></label>
         </div>
       </div>`;
 
@@ -171,7 +277,7 @@
       <div class="card">
         <div class="check-row">
           <input type="checkbox" id="cardioPM" ${e.cardioPM ? "checked" : ""}>
-          <label for="cardioPM">${esc(day.eveningLabel || "Akşam kardiyo")} (ağırlıktan sonra)<span class="tag">${e.knee ? "15–20 dk – eğim 0 veya eliptik" : CARDIO_EVENING}</span></label>
+          <label for="cardioPM">${esc(day.eveningLabel || "Akşam kardiyo")} (ağırlıktan sonra)<span class="tag">${CARDIO_EVENING}</span></label>
         </div>
       </div>
       <div class="card">
@@ -197,7 +303,7 @@
   });
   $("#view-plan").addEventListener("change", (ev) => {
     const t = ev.target;
-    if (!["knee", "cardioAM", "cardioPM"].includes(t.id)) return;
+    if (!["cardioAM", "cardioPM"].includes(t.id)) return;
     entry(iso(dateFor(selected)))[t.id] = t.checked;
     save();
     renderAll(true);
@@ -292,10 +398,33 @@
       return e.cardioAM || e.cardioPM || e.note || Object.values(e.ex || {}).some((a) => a.some((s) => s && (s.kg || s.reps || s.done)));
     }).sort().reverse();
 
+    const st = Sync.status();
     let html = `
+      <div class="card" id="syncCard">
+        <h2>📱⇄💻 Telefon – PC eşitleme</h2>
+        ${Sync.enabled() ? `
+          <p><span class="sync-dot ${st.state}"></span> <span id="syncStatus">${esc(st.msg)}</span></p>
+          <p class="muted small">Açık. Girdiğin her şey birkaç saniye içinde GitHub hesabındaki gizli dosyaya kaydedilir; diğer cihazda site açılınca otomatik gelir.</p>
+          <div class="btn-row">
+            <button class="btn primary" id="syncNow">⟳ Şimdi eşitle</button>
+            <button class="btn danger" id="syncOff">Bu cihazda kapat</button>
+          </div>` : `
+          <p class="muted small">Her cihazda <b>bir kere</b> yapılır (telefonda ve PC'de aynı anahtarı gir):</p>
+          <ol class="rules small">
+            <li><a href="https://github.com/settings/tokens/new?scopes=gist&description=Antrenman%20Takip" target="_blank" rel="noopener">Buraya tıkla</a> → GitHub'a giriş yap.</li>
+            <li>"Expiration" kısmında <b>No expiration</b> seç (yoksa süre bitince tekrar girmen gerekir). "gist" kutusu işaretli gelir, başka bir şeye dokunma.</li>
+            <li>En alttaki <b>Generate token</b>'a bas, çıkan <code>ghp_…</code> ile başlayan anahtarı kopyala.</li>
+            <li>Aşağıya yapıştırıp <b>Bağlan</b>'a bas. Anahtarı bir yere not et, diğer cihazda da aynısını gireceksin.</li>
+          </ol>
+          <div class="btn-row">
+            <input id="tokenInput" type="password" autocomplete="off" placeholder="ghp_..." style="flex:1;min-width:0;background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:9px;font:inherit">
+            <button class="btn primary" id="syncConnect">Bağlan</button>
+          </div>
+          ${st.state === "err" ? `<p style="color:var(--danger)" class="small">${esc(st.msg)}</p>` : ""}`}
+      </div>
       <div class="card">
         <h2>Yedekle / Geri yükle</h2>
-        <p class="muted small">Veriler bu tarayıcıda tutulur. Telefon değiştirmeden veya tarayıcı verisini silmeden önce yedek al.</p>
+        <p class="muted small">${Sync.enabled() ? "Eşitleme açık olsa da arada bir yedek dosyası indirmek iyi olur." : "Eşitleme kapalıyken veriler sadece bu tarayıcıda tutulur. Telefon değiştirmeden veya tarayıcı verisini silmeden önce yedek al."}</p>
         <div class="btn-row">
           <button class="btn primary" id="exportBtn">⬇ Yedek indir</button>
           <label class="btn">⬆ Yedek yükle<input type="file" id="importFile" accept="application/json" hidden></label>
@@ -334,7 +463,6 @@
           <table>
             ${rows}
             <tr><td>Kardiyo</td><td>${e.cardioAM ? "Sabah ✓" : "Sabah –"} · ${e.cardioPM ? "Akşam ✓" : "Akşam –"}</td></tr>
-            ${e.knee ? `<tr><td>Diz</td><td>⚠️ şikayet vardı</td></tr>` : ""}
             ${e.note ? `<tr><td>Not</td><td>${esc(e.note)}</td></tr>` : ""}
           </table>
           <div style="margin-top:10px"><button class="btn danger" data-del="${d}">Bu günü sil</button></div>
@@ -342,7 +470,22 @@
     }
     $("#view-history").innerHTML = html;
   }
-  $("#view-history").addEventListener("click", (ev) => {
+  $("#view-history").addEventListener("click", async (ev) => {
+    if (ev.target.id === "syncConnect") {
+      const tok = $("#tokenInput").value.trim();
+      if (!tok) return;
+      ev.target.disabled = true; ev.target.textContent = "Bağlanıyor…";
+      await Sync.connect(tok);
+      renderAll();
+      return;
+    }
+    if (ev.target.id === "syncNow") { Sync.run(); return; }
+    if (ev.target.id === "syncOff") {
+      const b = ev.target;
+      if (b.dataset.confirm) { Sync.disconnect(); renderAll(); }
+      else { b.dataset.confirm = "1"; b.textContent = "Emin misin? Tekrar bas (veriler silinmez)"; }
+      return;
+    }
     if (ev.target.id === "exportBtn") {
       const blob = new Blob([JSON.stringify(log, null, 2)], { type: "application/json" });
       const a = document.createElement("a");
@@ -354,7 +497,7 @@
     const del = ev.target.dataset.del;
     if (del) {
       const btn = ev.target;
-      if (btn.dataset.confirm) { delete log[del]; save(); renderAll(); }
+      if (btn.dataset.confirm) { log[del] = { ex: {}, u: Date.now() }; save(); renderAll(); }
       else { btn.dataset.confirm = "1"; btn.textContent = "Emin misin? Tekrar bas"; }
     }
   });
@@ -365,7 +508,9 @@
     try {
       const data = JSON.parse(await f.text());
       if (typeof data !== "object" || Array.isArray(data)) throw 0;
-      log = { ...log, ...data };
+      const now = Date.now();
+      for (const d of Object.keys(data)) if (data[d] && typeof data[d] === "object") data[d].u = Math.max(data[d].u || 0, now);
+      log = merge(log, data);
       save(); renderAll();
     } catch { ev.target.closest(".card").insertAdjacentHTML("beforeend", `<p style="color:var(--danger)">Dosya okunamadı.</p>`); }
   });
@@ -383,12 +528,28 @@
     renderAll();
   });
 
-  function renderAll(keepScroll) {
+  // Eşitlemeden gelen yenileme, kullanıcı o an bir kutuya yazıyorsa yazmayı bölmesin
+  let deferred = false;
+  function renderAll(keepScroll, fromSync) {
+    const a = document.activeElement;
+    if (fromSync && a && a.matches("input, textarea") && a.closest("main")) {
+      deferred = true;
+      renderTabs();
+      return;
+    }
     const y = window.scrollY;
     renderTabs();
     if (view === "plan") renderPlan();
     if (view === "history") renderHistory();
     if (keepScroll) window.scrollTo({ top: y });
   }
+  document.addEventListener("focusout", () => {
+    setTimeout(() => {
+      const a = document.activeElement;
+      if (deferred && !(a && a.matches("input, textarea"))) { deferred = false; renderAll(true); }
+    }, 50);
+  });
   renderAll();
+  if (Sync.enabled()) Sync.run();
+  document.getElementById("syncDot")?.addEventListener("click", () => { showView("history"); renderAll(); window.scrollTo({ top: 0 }); });
 })();

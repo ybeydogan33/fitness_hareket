@@ -181,3 +181,10 @@ main { max-width: 720px; margin: 0 auto; padding: 0 12px; }
   display: grid; place-items: center; padding: 12px;
 }
 .lightbox .anim { width: 100%; max-width: 900px; border-radius: 12px; }
+
+/* Sync */
+.sync-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; vertical-align: middle; cursor: pointer; background: #475162; }
+.sync-dot.ok { background: var(--accent); }
+.sync-dot.busy, .sync-dot.pending { background: var(--warn); }
+.sync-dot.err { background: var(--danger); }
+#syncCard code { background: var(--card2); padding: 1px 5px; border-radius: 5px; }
