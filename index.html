@@ -3,61 +3,61 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#111418">
+  <meta name="theme-color" content="#0b0c0f">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Antrenman Takip</title>
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
-  <header class="top">
-    <div class="brand">
-      <h1>Antrenman Takip <span id="syncDot" class="sync-dot off" title="Eşitleme kapalı"></span></h1>
-      <span id="weekLabel" class="muted"></span>
-    </div>
-    <nav class="views">
-      <button data-view="plan" class="active">Program</button>
-      <button data-view="history">Geçmiş</button>
-      <button data-view="rules">Kurallar</button>
-    </nav>
-  </header>
+<body data-view="plan">
+  <nav class="tabbar" aria-label="Menü">
+    <button data-view="plan" data-icon="calendar" class="active"><span>Program</span></button>
+    <button data-view="edit" data-icon="pencil"><span>Düzenle</span></button>
+    <button data-view="rules" data-icon="info"><span>Bilgi</span></button>
+  </nav>
 
-  <nav id="dayTabs" class="day-tabs"></nav>
+  <header class="appbar">
+    <div class="appbar-row">
+      <div class="titles">
+        <div class="eyebrow" id="todayLabel"></div>
+        <h1 id="pageTitle">Antrenman</h1>
+      </div>
+      <div id="weekLabel" class="week"></div>
+    </div>
+    <nav id="dayTabs" class="days" aria-label="Günler"></nav>
+    <div id="offBar" class="off-bar"></div>
+  </header>
 
   <main>
     <section id="view-plan"></section>
-    <section id="view-history" hidden></section>
+    <section id="view-edit" hidden></section>
     <section id="view-rules" hidden>
       <div class="card">
-        <h2>Kısa Kurallar</h2>
+        <h2>Kısa kurallar</h2>
         <ul class="rules">
-          <li><b>Dinlenme süresi:</b> İlk 3 harekette set arası 75–90 sn, son 3 harekette 60 sn. (Bir seti işaretlediğinde sayaç otomatik başlar.)</li>
-          <li><b>Kardiyo sırası:</b> Akşam kardiyosu her zaman ağırlık bittikten sonra yapılır.</li>
-          <li><b>Menisküs kontrolü:</b> Ertesi sabah dizinde sertlik, şişlik veya batma hissedersen o gün eğimi sıfıra indir veya eliptik bisiklete geç.</li>
+          <li><b>Dinlenme süresi:</b> İlk 3 harekette set arası 75–90 sn, son 3 harekette 60 sn.</li>
+          <li><b>Yürüyüş sırası:</b> Akşam yürüyüşü her zaman ağırlık bittikten hemen sonra yapılır.</li>
         </ul>
       </div>
       <div class="card">
         <h2>Nasıl kullanılır?</h2>
         <ul class="rules">
-          <li>Üstten günü seç; bugünün günü otomatik açılır.</li>
-          <li>Hareket görseline dokununca animasyon durur/başlar. "Video" bağlantısı YouTube'da hareketin anlatımını arar.</li>
-          <li>Her set için kg ve tekrar gir, ✓ ile işaretle. Gri yazılar geçen seferki değerlerin.</li>
-          <li>Veriler sadece bu tarayıcıda saklanır. Telefon değiştirirken "Geçmiş" sekmesinden yedek al.</li>
+          <li>Bugünün günü otomatik açılır; hareketler yapılış sırasıyla alt alta listelenir.</li>
+          <li>Görsele dokununca animasyon durur/başlar. "Video" YouTube'da hareketin anlatımını arar.</li>
+          <li>Off gününü değiştirmek için günlerin altındaki <b>Değiştir</b>'e bas. Seçim o hafta için geçerli, sonraki haftalar da sen değiştirene kadar aynı kalır. Diğer günler sırayla kayar.</li>
+          <li>Program değişince <b>Düzenle</b> sekmesinden yeni programı şablona göre yapıştır ve kaydet. Program GitHub'daki <code>program.json</code> dosyasında saklanır.</li>
         </ul>
       </div>
-      <p class="muted small">Hareket görselleri: <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">free-exercise-db</a> (Unlicense). Görsel ile senin planındaki varyasyon küçük farklar gösterebilir; açıklamayı esas al.</p>
+      <p class="muted small credit">Hareket görselleri: <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">free-exercise-db</a> (Unlicense). Görsel ile senin planındaki varyasyon küçük farklar gösterebilir; açıklamayı esas al.</p>
     </section>
   </main>
 
-  <div id="timer" class="timer" hidden>
-    <span id="timerLabel">Dinlenme</span>
-    <strong id="timerTime">0:00</strong>
-    <button id="timerAdd">+15</button>
-    <button id="timerStop">Bitir</button>
-  </div>
-
+  </main>
+  <div id="sheet" class="sheet" hidden></div>
   <div id="lightbox" class="lightbox" hidden></div>
 
   <script src="data.js"></script>
+  <script src="exercise-index.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -1,14 +1,11 @@
 # Antrenman Takip
 
-7 günlük itiş / çekiş / bacak programı için mobil uyumlu takip sitesi.
+Göğüs / sırt / omuz programı için mobil uyumlu antrenman rehberi.
 
-- Her hareketin altında nasıl yapıldığını gösteren hareketli görsel + YouTube video araması
-- Set set kg / tekrar girişi, geçen seferki değerler gri olarak görünür
-- Set işaretlenince otomatik dinlenme sayacı (ilk 3 hareket 90 sn, son 3 hareket 60 sn)
-- Sabah / akşam kardiyo ve menisküs (diz) kontrolü
-- Geçmiş, en yüksek kilolar, JSON yedek indir / yükle
-- Veriler tarayıcının `localStorage`'ında tutulur, sunucu gerekmez
+- Günün hareketleri sırayla alt alta: hareketli görsel, kısa açıklama, set × tekrar, YouTube video araması
+- Off günü haftalık seçilir, diğer 6 gün sırayla kayar (Göğüs → Sırt → Omuz → Göğüs → Sırt → Omuz)
+- Off günü seçimi telefonun tarayıcısında saklanır, sunucu gerekmez
 
-Plan `data.js` dosyasında; hareket eklemek/değiştirmek için oradan düzenle.
+Program depodaki `program.json` dosyasında durur; sitedeki **Düzenle** sekmesinden şablona göre değiştirilip GitHub'a kaydedilir (bir kerelik, sadece bu depoya `Contents: Read and write` izinli bir GitHub anahtarı gerekir). `data.js`teki metin yedek/varsayılan programdır. Görseller İngilizce ada göre `exercise-index.js`teki listeden eşleştirilir; `img/` içinde olmayanlar free-exercise-db GitHub deposundan yüklenir.
 
 Hareket görselleri: [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (Unlicense).

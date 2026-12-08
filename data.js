@@ -1,77 +1,96 @@
-// Antrenman planı. img: img/<klasör>/0.jpg ve 1.jpg (free-exercise-db, Unlicense)
-const CARDIO_MORNING = "25–30 dk kardiyo (15 eğim, 5 hız)";
-const CARDIO_EVENING = "15–20 dk yürüyüş (15 eğim, 5 hız)";
+// ============================================================
+//  VARSAYILAN ANTRENMAN PROGRAMI (şablon formatında)
+//  Asıl program GitHub'daki program.json dosyasında durur (sitede "Düzenle" sekmesinden değiştirilir).
+//  Bu metin sadece program.json okunamazsa ve "Varsayılana dön"de kullanılır.
+// ============================================================
+const DEFAULT_PROGRAM = `SABAH: 07.15 · 25–30 dk yürüyüş (15 eğim, 5 hız)
+AKŞAM: 20.00 · 50–55 dk ağırlık antrenmanı
+SONRA: Ağırlıktan hemen sonra 15–20 dk yürüyüş (15 eğim, 5 hız)
+OFF: Cuma
 
-const PLAN = [
-  {
-    day: "Pazartesi", short: "Pzt", title: "İtiş Günü", sub: "Göğüs, Omuz ve Arka Kol",
-    exercises: [
-      { id: "incline-db-press", tr: "Üst Göğüs Dambıl İtiş", en: "Incline Dumbbell Press", sets: 4, reps: "10–12", img: "Incline_Dumbbell_Press", desc: "Hafif eğimli sehpada dambılları yukarı it." },
-      { id: "chest-press-machine", tr: "Makinede Göğüs İtiş", en: "Chest Press Machine", sets: 3, reps: "10–12", img: "Machine_Bench_Press", desc: "Oturarak kolları öne doğru it." },
-      { id: "seated-db-shoulder-press", tr: "Oturarak Omuz İtiş", en: "Seated Dumbbell Shoulder Press", sets: 3, reps: "10–12", img: "Dumbbell_Shoulder_Press", desc: "Dik sehpada dambılları baş üzerine it." },
-      { id: "pec-deck", tr: "Göğüs Sıkıştırma", en: "Pec Deck Fly", sets: 3, reps: "12–15", img: "Butterfly", desc: "Kelebek makinesinde kolları ortada birleştir." },
-      { id: "db-lateral-raise", tr: "Omuz Yana Açış", en: "Dumbbell Lateral Raise", sets: 3, reps: "12–15", img: "Side_Lateral_Raise", desc: "Ayakta dambılları yanlara omuz hizasına kaldır." },
-      { id: "tricep-pushdown", tr: "Kabloda Arka Kol İtiş", en: "Cable Tricep Pushdown", sets: 3, reps: "12–15", img: "Triceps_Pushdown_-_Rope_Attachment", desc: "Dirsekleri sabit tutup halatı aşağı bastır." },
-    ],
-  },
-  {
-    day: "Salı", short: "Sal", title: "Çekiş Günü", sub: "Sırt ve Ön Kol",
-    exercises: [
-      { id: "lat-pulldown", tr: "Üstten Geniş Çekiş", en: "Lat Pulldown", sets: 4, reps: "10–12", img: "Wide-Grip_Lat_Pulldown", desc: "Makinedeki uzun barı üst göğsüne doğru çek." },
-      { id: "seated-cable-row", tr: "Oturarak Karına Çekiş", en: "Seated Cable Row", sets: 3, reps: "10–12", img: "Seated_Cable_Rows", desc: "Oturarak tutamacı karnına doğru çek." },
-      { id: "one-arm-db-row", tr: "Tek Kol Dambıl Çekiş", en: "One-Arm Dumbbell Row", sets: 3, reps: "10–12", img: "One-Arm_Dumbbell_Row", desc: "Bir elinle sehpadan destek alıp diğer elinle dambılı kalçana çek." },
-      { id: "face-pull", tr: "Yüze Çekiş", en: "Face Pull", sets: 3, reps: "12–15", img: "Face_Pull", desc: "Kablo halatını göz hizana doğru çek, arka omzu çalıştırır." },
-      { id: "db-bicep-curl", tr: "Ayakta Dambıl Ön Kol", en: "Dumbbell Bicep Curl", sets: 3, reps: "10–12", img: "Dumbbell_Bicep_Curl", desc: "Dambılları sırayla omzuna doğru bük." },
-      { id: "hammer-curl", tr: "Çekiç Tutuş Ön Kol", en: "Hammer Curl", sets: 3, reps: "12", img: "Hammer_Curls", desc: "Dambılları avuç içlerin birbirine bakacak şekilde kaldır." },
-    ],
-  },
-  {
-    day: "Çarşamba", short: "Çar", title: "Bacak ve Karın", sub: "Diz Dostu",
-    exercises: [
-      { id: "db-rdl", tr: "Kalça Menteşesi", en: "Dumbbell Romanian Deadlift", sets: 4, reps: "10–12", img: "Romanian_Deadlift", desc: "Dizleri çok hafif kırık sabit tutup kalçayı geriye iterek eğil ve kalk. (Görselde bar var, sen dambılla yap.)" },
-      { id: "hip-thrust", tr: "Kalça İtiş", en: "Hip Thrust", sets: 4, reps: "12", img: "Barbell_Hip_Thrust", desc: "Sırtını sehpaya yaslayıp kalçandaki ağırlığı yukarı it." },
-      { id: "lying-leg-curl", tr: "Yatarak Arka Bacak", en: "Lying Leg Curl", sets: 3, reps: "12–15", img: "Lying_Leg_Curls", desc: "Yüzüstü uzanıp makinedeki silindiri kalçana doğru çek." },
-      { id: "hip-abduction", tr: "Kalça Açış Makinesi", en: "Hip Abduction", sets: 3, reps: "15", img: "Thigh_Abductor", desc: "Oturarak bacakları yanlara doğru aç." },
-      { id: "plank", tr: "Plank (Karın Sabitleme)", en: "Plank", sets: 3, reps: "45 sn", unit: "sn", img: "Plank", desc: "Dirsekler üzerinde vücudu dümdüz tutup karnı sık." },
-      { id: "reverse-crunch", tr: "Ters Mekik", en: "Reverse Crunch", sets: 3, reps: "15", noWeight: true, img: "Reverse_Crunch", desc: "Sırtüstü yatıp dizleri göğse doğru çek." },
-    ],
-  },
-  {
-    day: "Perşembe", short: "Per", title: "İtiş Günü – 2. Tur", sub: "Göğüs, Omuz ve Arka Kol",
-    exercises: [
-      { id: "flat-db-press", tr: "Düz Sehpa Dambıl İtiş", en: "Flat Dumbbell Press", sets: 4, reps: "10–12", img: "Dumbbell_Bench_Press", desc: "Düz sehpada dambılları yukarı it." },
-      { id: "incline-chest-press", tr: "Üst Göğüs Makine İtiş", en: "Incline Chest Press", sets: 3, reps: "10–12", img: "Leverage_Incline_Chest_Press", desc: "Eğimli makinede kolları öne it." },
-      { id: "shoulder-press-machine", tr: "Makinede Omuz İtiş", en: "Shoulder Press Machine", sets: 3, reps: "10–12", img: "Machine_Shoulder_Military_Press", desc: "Oturarak tutamaçları yukarı it." },
-      { id: "cable-crossover", tr: "Kabloda Göğüs Sıkıştırma", en: "Cable Crossover", sets: 3, reps: "12–15", img: "Cable_Crossover", desc: "İki yandan kabloları göğüs önünde birleştir." },
-      { id: "cable-lateral-raise", tr: "Kabloda Yana Açış", en: "Cable Lateral Raise", sets: 3, reps: "12–15", img: "Cable_Seated_Lateral_Raise", desc: "Tek kolla kabloyu yana omuz hizasına kaldır. (Görselde oturarak çift kol; sen ayakta tek kol yap.)" },
-      { id: "overhead-tricep", tr: "Baş Üstü Arka Kol", en: "Overhead Cable Tricep Extension", sets: 3, reps: "12–15", img: "Cable_Rope_Overhead_Triceps_Extension", desc: "Halatı başının arkasından öne doğru uzat." },
-    ],
-  },
-  {
-    day: "Cuma", short: "Cum", title: "Çekiş Günü – 2. Tur", sub: "Sırt ve Ön Kol",
-    exercises: [
-      { id: "close-grip-pulldown", tr: "Dar Tutuş Üstten Çekiş", en: "Close-Grip Lat Pulldown", sets: 4, reps: "10–12", img: "Close-Grip_Front_Lat_Pulldown", desc: "Dar tutamaçla barı göğsüne çek." },
-      { id: "chest-supported-row", tr: "Sırt Makinesi", en: "Chest Supported Row / T-Bar", sets: 3, reps: "10–12", img: "Lying_T-Bar_Row", desc: "Göğsünü sehpaya dayayıp ağırlığı kendine çek." },
-      { id: "straight-arm-pulldown", tr: "Düz Kol Aşağı Bastırma", en: "Straight-Arm Pulldown", sets: 3, reps: "12–15", img: "Straight-Arm_Pulldown", desc: "Dirsekleri bükmeden barı kalçana doğru bastır." },
-      { id: "reverse-pec-deck", tr: "Ters Kelebek", en: "Reverse Pec Deck", sets: 3, reps: "12–15", img: "Reverse_Machine_Flyes", desc: "Kelebek makinesine ters oturup kolları geriye aç." },
-      { id: "ez-bar-curl", tr: "Z-Bar Ön Kol", en: "EZ-Bar Curl", sets: 3, reps: "10–12", img: "EZ-Bar_Curl", desc: "Kıvrımlı bar ile ön kol çalış." },
-      { id: "incline-db-curl", tr: "Sehpada Ön Kol", en: "Incline Dumbbell Curl", sets: 3, reps: "12", img: "Incline_Dumbbell_Curl", desc: "Hafif eğimli sehpaya yaslanıp dambılları yukarı bük." },
-    ],
-  },
-  {
-    day: "Cumartesi", short: "Cmt", title: "Bacak ve Karın – 2. Tur", sub: "Diz Dostu",
-    eveningLabel: "Ağırlık Sonrası Kardiyo",
-    exercises: [
-      { id: "cable-pull-through", tr: "Kabloda Kalça Çekiş", en: "Cable Pull-Through", sets: 4, reps: "12", img: "Pull_Through", desc: "Makineye arkanı dönüp halatı bacak arasından kalçanı sıkarak çek." },
-      { id: "single-leg-bridge", tr: "Tek Bacak Kalça Köprüsü", en: "Single-Leg Glute Bridge", sets: 3, reps: "12", noWeight: true, img: "Single_Leg_Glute_Bridge", desc: "Yerde sırtüstü yatıp tek ayakla kalçayı yukarı kaldır." },
-      { id: "seated-leg-curl", tr: "Oturarak Arka Bacak", en: "Seated Leg Curl", sets: 3, reps: "12–15", img: "Seated_Leg_Curl", desc: "Oturarak silindiri aşağı doğru çek." },
-      { id: "hip-adduction", tr: "İç Bacak Makinesi", en: "Hip Adduction", sets: 3, reps: "15", img: "Thigh_Adductor", desc: "Oturarak bacakları ortada birleştir." },
-      { id: "cable-crunch", tr: "Kabloda Karın Sıkıştırma", en: "Cable Crunch", sets: 3, reps: "15", img: "Cable_Crunch", desc: "Diz çöküp halatı baş hizasında tutarak öne eğil." },
-      { id: "russian-twist", tr: "Yan Karın", en: "Russian Twist", sets: 3, reps: "20", img: "Russian_Twist", desc: "Oturup gövdeyi sağa ve sola çevir." },
-    ],
-  },
-  {
-    day: "Pazar", short: "Paz", title: "Tam Dinlenme", sub: "Kas onarımı ve toparlanma",
-    rest: true, exercises: [],
-  },
-];
+# Pazartesi, Perşembe: Göğüs ve Ön Kol
+Üst Göğüs Dambıl İtiş | Incline Dumbbell Press | 4x10–12 | Hafif eğimli sehpada dambılları yukarı it.
+Makinede Göğüs İtiş | Chest Press Machine | 3x10–12 | Oturarak kolları öne doğru it.
+Göğüs Sıkıştırma | Pec Deck Fly / Cable Crossover | 3x12–15 | Kelebek makinesinde ya da iki yandan kablolarla kolları göğüs önünde birleştir.
+Ayakta Dambıl Ön Kol | Dumbbell Bicep Curl | 3x10–12 | Dambılları sırayla omzuna doğru bük.
+Çekiç Tutuş Ön Kol | Hammer Curl | 3x12 | Dambılları avuç içlerin birbirine bakacak şekilde kaldır.
+Z-Bar veya Kabloda Ön Kol | Cable Curl / EZ-Bar Curl | 3x12–15 | Kablo tutamacını ya da Z-barı dirsekleri sabit tutarak omzuna doğru bük.
+
+# Salı, Cumartesi: Sırt ve Arka Kol
+Üstten Geniş Çekiş | Lat Pulldown | 4x10–12 | Makinedeki uzun barı üst göğsüne doğru çek.
+Oturarak Karına Çekiş | Seated Cable Row | 3x10–12 | Oturarak tutamacı karnına doğru çek.
+Tek Kol Dambıl Çekiş veya Sırt Makinesi | One-Arm Dumbbell Row / Chest Supported Row | 3x10–12 | Bir elinle sehpadan destek alıp diğer elinle dambılı kalçana çek. Ya da göğsünü sırt makinesine dayayıp kendine çek.
+Kabloda Arka Kol İtiş | Cable Tricep Pushdown | 3x12–15 | Dirsekleri sabit tutup düz barı aşağı bastır.
+Baş Üstü Kablo Arka Kol | Overhead Cable Extension | 3x12–15 | Halatı başının arkasından öne doğru uzat.
+Halat Arka Kol İtiş | Rope Pushdown | 3x12–15 | Halatı aşağı bastır, en altta uçları iki yana aç.
+
+# Çarşamba, Pazar: Omuz ve Karın (Diz Dostu)
+Oturarak Omuz İtiş | Dumbbell / Machine Shoulder Press | 4x10–12 | Dik sehpada dambılları ya da makinede tutamaçları baş üzerine it.
+Omuz Yana Açış | Dumbbell / Cable Lateral Raise | 4x12–15 | Dambılları ya da kabloyu yanlara omuz hizasına kaldır.
+Arka Omuz Açış | Reverse Pec Deck / Face Pull | 3x12–15 | Kelebek makinesine ters oturup kolları geriye aç. Ya da kablo halatını göz hizana doğru çek.
+Dambıl Omuz Silkme | Dumbbell Shrugs | 3x12–15 | Dambıllar yanında, kolları bükmeden omuzlarını kulaklarına doğru kaldır.
+Ayakta Kabloda Gövde Çevirme | Cable Woodchopper | 3x15 (her yön) | Kabloyu çapraz şekilde, gövdeni döndürerek çek. Kalçanı sabit tut.
+Asılarak Diz Çekme veya Ayakta Yan Eğilme | Hanging Knee Raise / Side Bend | 3x15 | Bardan asılıp dizlerini göğsüne doğru çek (görselde bacaklar düz, sen dizlerini bük). Alternatif: ayakta elinde dambılla yana eğil.
+`;
+
+// Elle seçilmiş görseller (İngilizce ad → img klasörü). Burada olmayanlar otomatik eşleştirilir.
+const IMG_MAP = {
+  "incline dumbbell press": "Incline_Dumbbell_Press",
+  "chest press machine": "Machine_Bench_Press",
+  "pec deck fly / cable crossover": "Butterfly",
+  "pec deck fly": "Butterfly",
+  "cable crossover": "Cable_Crossover",
+  "dumbbell bicep curl": "Dumbbell_Bicep_Curl",
+  "hammer curl": "Hammer_Curls",
+  "cable curl / ez-bar curl": "Standing_Biceps_Cable_Curl",
+  "cable curl": "Standing_Biceps_Cable_Curl",
+  "ez-bar curl": "EZ-Bar_Curl",
+  "lat pulldown": "Wide-Grip_Lat_Pulldown",
+  "seated cable row": "Seated_Cable_Rows",
+  "one-arm dumbbell row / chest supported row": "One-Arm_Dumbbell_Row",
+  "one-arm dumbbell row": "One-Arm_Dumbbell_Row",
+  "chest supported row": "Lying_T-Bar_Row",
+  "cable tricep pushdown": "Triceps_Pushdown",
+  "overhead cable extension": "Cable_Rope_Overhead_Triceps_Extension",
+  "rope pushdown": "Triceps_Pushdown_-_Rope_Attachment",
+  "dumbbell / machine shoulder press": "Dumbbell_Shoulder_Press",
+  "dumbbell shoulder press": "Dumbbell_Shoulder_Press",
+  "machine shoulder press": "Machine_Shoulder_Military_Press",
+  "shoulder press machine": "Machine_Shoulder_Military_Press",
+  "dumbbell / cable lateral raise": "Side_Lateral_Raise",
+  "dumbbell lateral raise": "Side_Lateral_Raise",
+  "cable lateral raise": "Cable_Seated_Lateral_Raise",
+  "reverse pec deck / face pull": "Reverse_Machine_Flyes",
+  "reverse pec deck": "Reverse_Machine_Flyes",
+  "face pull": "Face_Pull",
+  "dumbbell shrugs": "Dumbbell_Shrug",
+  "cable woodchopper": "Standing_Cable_Wood_Chop",
+  "hanging knee raise / side bend": "Hanging_Leg_Raise",
+  "hanging knee raise": "Hanging_Leg_Raise",
+  "side bend": "Dumbbell_Side_Bend",
+  "flat dumbbell press": "Dumbbell_Bench_Press",
+  "incline chest press": "Leverage_Incline_Chest_Press",
+  "overhead cable tricep extension": "Cable_Rope_Overhead_Triceps_Extension",
+  "close-grip lat pulldown": "Close-Grip_Front_Lat_Pulldown",
+  "straight-arm pulldown": "Straight-Arm_Pulldown",
+  "incline dumbbell curl": "Incline_Dumbbell_Curl",
+  "dumbbell romanian deadlift": "Romanian_Deadlift",
+  "hip thrust": "Barbell_Hip_Thrust",
+  "lying leg curl": "Lying_Leg_Curls",
+  "seated leg curl": "Seated_Leg_Curl",
+  "hip abduction": "Thigh_Abductor",
+  "hip adduction": "Thigh_Adductor",
+  "plank": "Plank",
+  "reverse crunch": "Reverse_Crunch",
+  "cable crunch": "Cable_Crunch",
+  "russian twist": "Russian_Twist",
+  "cable pull-through": "Pull_Through",
+  "single-leg glute bridge": "Single_Leg_Glute_Bridge",
+};
+
+// Programın kaydedildiği GitHub deposu
+const REPO = "ybeydogan33/fitness_hareket";
+const PROGRAM_FILE = "program.json";
+
+const DAY_NAMES = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"];
+const DAY_SHORT = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
