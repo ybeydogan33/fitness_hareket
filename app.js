@@ -11,6 +11,14 @@
   const readJSON = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
   let log = readJSON(STORE_KEY) || {};
   const save = () => localStorage.setItem(STORE_KEY, JSON.stringify(log));
+  // Her Gemini kutusu için mod: "api" (sitede, API anahtarıyla) ya da "gem" (Gemini uygulamasında, Pro hesapla)
+  const MODE_KEY = "fitness-modes";
+  let modes = readJSON(MODE_KEY) || {};
+  const modeOf = (k) => modes[k] || (localStorage.getItem("fitness-gemini-key") ? "api" : "gem");
+  const modeToggleHTML = (k) => `<div class="mode-toggle" role="group" aria-label="Nasıl çalışsın">
+      <button data-mode-for="${k}" data-mode="api" class="${modeOf(k) === "api" ? "active" : ""}">Sitede (API)</button>
+      <button data-mode-for="${k}" data-mode="gem" class="${modeOf(k) === "gem" ? "active" : ""}">Gem ile (Pro)</button>
+    </div>`;
   let stored = readJSON(PROG_KEY) || { text: DEFAULT_PROGRAM, imgs: {}, targets: {} };
 
   // ---------- Şablon okuma ----------
@@ -246,6 +254,7 @@
     target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
     flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
     sparkle: '<path d="M12 3l1.9 5.8L20 10l-6.1 1.2L12 17l-1.9-5.8L4 10l6.1-1.2z"/>',
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
     plate: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/>',
     trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
   };
@@ -441,20 +450,43 @@ Sadece şu JSON'u döndür:
     const names = EX_INDEX.map((e) => e[1]).join("; ");
     return gemini(EDIT_SYS, [{ text: `Mevcut program:\n${current}\n\nİstenen değişiklik:\n${ask}\n\nGörseli olan İngilizce hareket adları:\n${names}` }], 0.3);
   }
+  function aiCardHTML(txt = "") {
+    const gem = modeOf("edit") === "gem";
+    return `<h2>${icon("sparkle")} Gemini ile değiştir</h2>
+      <p class="muted small">${gem
+        ? "Ne değişsin yaz, <b>Gem'de değiştir</b>'e bas: istek ve mevcut program kopyalanır, Gemini açılır. Yapıştır; Gem programın tamamını yeni haliyle yazar. Onu aşağıdaki <b>Program metni</b> kutusuna yapıştır, <b>Önizle</b>, <b>Kaydet</b>."
+        : "Ne değişsin, normal konuşur gibi yaz. Gemini programı günceller, aşağıda önizlemesi çıkar; beğenirsen <b>Kaydet</b>'e bas."}</p>
+      <textarea id="aiEdit" rows="3" placeholder="Örn: Salı günü dips makinesi yerine başka bir arka kol hareketi koy.&#10;Off günü Pazar olsun, Cuma göğüs yapayım.&#10;Omuz gününe 1 karın hareketi daha ekle, hepsi makinede olsun.">${esc(txt)}</textarea>
+      <div class="btn-row ai-actions">
+        ${gem
+          ? `<a class="btn primary" id="aiGem" href="${esc(gemLink())}" target="_blank" rel="noopener">${icon("sparkle")} Gem'de değiştir</a>`
+          : `<button class="btn primary" id="aiGo">${icon("sparkle")} Değiştir</button>
+             <button class="btn" id="aiUndo" ${aiUndo == null ? "hidden" : ""}>Geri al</button>`}
+      </div>
+      <div id="aiMsg" class="small" style="margin-top:8px">${!gem && !localStorage.getItem("fitness-gemini-key") ? `<span class="muted">Bunun için <button class="linkbtn" data-goto="settings">Ayarlar</button>'dan Gemini anahtarını gir ya da "Gem ile" moduna geç.</span>` : ""}</div>
+      ${modeToggleHTML("edit")}`;
+  }
+  function editGemPrompt(current, ask) {
+    return `Antrenman programımı değiştirmeni istiyorum. Programın TAMAMINI yeni haliyle, aşağıdaki şablonun aynısıyla, tek bir kod bloğu içinde yaz; kod bloğunun dışında kısa bir cümleyle ne değiştiğini söyle.
+Şablon kuralları:
+- İlk satırlar: "SABAH: ...", "AKŞAM: ...", "SONRA: ...", "OFF: Gün". İstemedikçe değiştirme.
+- Gün satırı: "# Pazartesi, Perşembe: Başlık" (Türkçe tam gün adları, her gün bir kere).
+- Hareket satırı: "Türkçe ad | English name | 4x10–12 | Kısa, sade Türkçe açıklama". Set x tekrar örnekleri: 3x12, 4x10–12, 3x30–45 sn.
+- İngilizce ad yaygın, standart hareket adı olsun (görseli bulunsun diye).
+- İstemediğim hiçbir şeyi değiştirme. Dizimi zorlamayan, basit, makine ve dambılla yapılan hareketleri tercih ederim.
+
+Mevcut program:
+\`\`\`
+${current.trim()}
+\`\`\`
+
+İstediğim değişiklik: ${ask || "(buraya yaz)"}`;
+  }
   function renderEdit() {
     const sec = $("#view-edit");
     if (!$("#progText")) {
       sec.innerHTML = `
-        <div class="card">
-          <h2>${icon("sparkle")} Gemini ile değiştir</h2>
-          <p class="muted small">Ne değişsin, normal konuşur gibi yaz. Gemini programı günceller, aşağıda önizlemesi çıkar; beğenirsen <b>Kaydet</b>'e bas.</p>
-          <textarea id="aiEdit" rows="3" placeholder="Örn: Salı günü dips makinesi yerine başka bir arka kol hareketi koy.&#10;Off günü Pazar olsun, Cuma göğüs yapayım.&#10;Omuz gününe 1 karın hareketi daha ekle, hepsi makinede olsun."></textarea>
-          <div class="btn-row ai-actions">
-            <button class="btn primary" id="aiGo">${icon("sparkle")} Değiştir</button>
-            <button class="btn" id="aiUndo" hidden>Geri al</button>
-          </div>
-          <div id="aiMsg" class="small" style="margin-top:8px"></div>
-        </div>
+        <div class="card" id="aiCard">${aiCardHTML()}</div>
         <div class="card">
           <h2>Program metni</h2>
           <p class="muted small">Aşağıdaki metin senin programın. Değiştir ya da yenisini şablona göre yapıştır, <b>Önizle</b> ile kontrol et, <b>Kaydet</b>'e bas. Videolar İngilizce addan otomatik bulunur, görseller de otomatik eşleşir (önizlemede değiştirebilirsin).</p>
@@ -488,11 +520,9 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
           </div>
           <div id="progMsg" class="small" style="margin-top:8px"></div>
         </div>
-        <div id="progPrev"></div>
-        <div class="card" id="ghCard"></div>`;
+        <div id="progPrev"></div>`;
       $("#progText").value = stored.text;
     }
-    renderGh();
   }
   function renderGh() {
     const box = $("#ghCard");
@@ -553,6 +583,13 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
   }
   const msg = (t, cls = "") => { $("#progMsg").className = "small " + cls; $("#progMsg").textContent = t; };
   $("#view-edit").addEventListener("click", async (ev) => {
+    if (ev.target.closest("#aiGem")) {
+      navigator.clipboard?.writeText(editGemPrompt($("#progText").value, $("#aiEdit").value.trim())).catch(() => {});
+      const am = $("#aiMsg");
+      am.className = "small good";
+      am.textContent = "Kopyalandı. Gemini'de yapıştırıp gönder; Gem'in yazdığı programı (kod bloğunun içini) aşağıdaki Program metni kutusuna yapıştır, Önizle, Kaydet.";
+      return;
+    }
     const t = ev.target;
     if (t.id === "aiGo") {
       const ask = $("#aiEdit").value.trim();
@@ -569,7 +606,7 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
         aiUndo = before;
         $("#progText").value = r.text.trim() + "\n";
         for (const [en, tg] of Object.entries(r.targets || {})) if (tg && tg.m && tg.f) draftTargets[lc(en.trim())] = { m: String(tg.m), f: String(tg.f), w: String(tg.w || "") };
-        $("#aiUndo").hidden = false;
+        if ($("#aiUndo")) $("#aiUndo").hidden = false;
         pickFor = null;
         renderPreview();
         am("✓ " + (r.summary || "Program güncellendi.") + " Aşağıdan kontrol et, beğendiysen Kaydet'e bas.", "good");
@@ -597,35 +634,13 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
       for (const k of Object.keys(log)) if (k.startsWith("w:")) delete log[k];
       save();
       renderTabs();
-      if (!token()) { msg("Sadece bu telefona kaydedildi. Kalıcı olması için aşağıdan GitHub'a bağlan, sonra tekrar Kaydet'e bas.", "bad"); return; }
+      if (!token()) { msg("Sadece bu cihaza kaydedildi. Kalıcı olması için Ayarlar sekmesinden GitHub'a bağlan, sonra tekrar Kaydet'e bas.", "bad"); return; }
       t.disabled = true;
       msg("GitHub'a kaydediliyor…");
       pushProgram(p)
         .then(() => msg("✓ GitHub'a kaydedildi. Program sekmesinde yeni program görünüyor.", "good"))
         .catch((e) => msg("Bu telefona kaydedildi ama GitHub'a kaydedilemedi: " + e.message, "bad"))
         .finally(() => { t.disabled = false; });
-      return;
-    }
-    if (t.id === "ghConnect") {
-      const v = $("#ghToken").value.trim();
-      if (!v) return;
-      localStorage.setItem(TOKEN_KEY, v);
-      t.disabled = true; t.textContent = "Kontrol…";
-      gh(`https://api.github.com/repos/${REPO}`).then((r) => r.json()).then((j) => {
-        if (!j.permissions?.push) throw new Error("Anahtarın bu depoya yazma izni yok (Contents: Read and write seçili mi?)");
-        renderGh();
-        msg("✓ GitHub'a bağlandı. Şimdi Kaydet'e basınca program GitHub'a yazılır.", "good");
-      }).catch((e) => {
-        localStorage.removeItem(TOKEN_KEY);
-        renderGh();
-        $("#ghMsg").textContent = "Bağlanamadı: " + e.message;
-      });
-      return;
-    }
-    if (t.id === "ghOff") {
-      if (!t.dataset.confirm) { t.dataset.confirm = "1"; t.textContent = "Emin misin? Tekrar bas (program silinmez)"; return; }
-      localStorage.removeItem(TOKEN_KEY);
-      renderGh();
       return;
     }
     if (t.id === "progCopy") {
@@ -946,7 +961,7 @@ Yemek sorduğumda:
 - Mesajımın başında [Antrenman sitesi ...] diye başlayan bir satır olursa, o günün bilgisi oradadır; onu kullan.
 
 "Gün sonu" dediğimde:
-- O gün sohbette yediğimi söylediğim her şeyi miktarıyla, attığım adımı ve yaptığım sporu madde madde, sade bir liste olarak yaz (kopyalayıp kalori sayfama yapıştıracağım). Altına yaklaşık toplam alınan kaloriyi yaz.`;
+- O gün sohbette yediğimi söylediğim her şeyi miktarıyla, attığım adımı ve yaptığım sporu madde madde, sade bir liste olarak yaz (kopyalayıp kalori sayfama yapıştıracağım). En sonda ayrı bir satırda TAM şu biçimde yaz: "TOPLAM ALINAN: ... kcal · EK YAKIM: ... kcal" (EK YAKIM = sadece spor ve adımlar, dinlenme metabolizması hariç). Bu iki sayıyı kalori sayfama gireceğim.`;
   }
   function gemContext(question) {
     const k = calDate;
@@ -961,24 +976,31 @@ Yemek sorduğumda:
 
   function askCardHTML() {
     const b = budgetInfo();
-    const n = (chats[calDate] || []).filter((m) => m.r === "u").length;
+    const gem = modeOf("ask") === "gem";
+    const list = chats[calDate] || [];
+    const n = list.filter((m) => m.r === "u").length;
     return `<div class="card" id="askCard">
       <div class="cal-head"><h2>Ne yesem?</h2>${n ? `<span class="muted small">${n} mesaj</span>` : ""}</div>
-      <p class="muted small">Seçenekleri yaz ya da menünün, rafın, yemek uygulamasının ekran görüntüsünü ekle. En iyisini ve <b>ne kadar</b> yemen gerektiğini söyler; sonra sohbete devam edebilirsin.
+      <p class="muted small">${gem
+        ? "Sorunu yaz, <b>Gemini'de sor</b>'a bas: günün bilgisi ve sorun kopyalanır, Gem açılır; yapıştır. Fotoğrafları Gemini'de ekle. Sohbetlerin Gemini'nin geçmişinde kalır."
+        : "Seçenekleri yaz ya da menünün, rafın, yemek uygulamasının ekran görüntüsünü ekle. En iyisini ve <b>ne kadar</b> yemen gerektiğini söyler; sonra sohbete devam edebilirsin."}
       ${b.eaten != null ? `Bu gün kayıtlı ${fmt(b.eaten)} kcal, kalan ~<b>${fmt(Math.max(0, b.target - b.eaten))}</b> kcal.` : `Hedefin günde ~${fmt(b.target)} kcal.`}</p>
-      <div class="chat" id="chatBox">${chatHTML(calDate)}</div>
+      ${!gem || list.length ? `<div class="chat" id="chatBox">${chatHTML(calDate)}</div>` : ""}
       <div class="meal-pick">${MEALS.map((m) => `<button data-meal="${m}" class="${m === askMeal ? "active" : ""}">${m}</button>`).join("")}</div>
-      <textarea id="askText" rows="3" placeholder="${(chats[calDate] || []).length ? "Devam et: peki pilavı hiç yemesem? / Şunu yedim, akşama ne kalır?" : "Örn: Akşam evde mercimek çorbası, karnıyarık, pilav, cacık var. Ne kadar yiyeyim?&#10;ya da: Burger King mi, dönerci mi, ızgara köfte mi?"}"></textarea>
-      ${askImgs.length ? `<div class="ask-imgs">${askImgs.map((im, i) => `<div><img src="${im.url}" alt=""><button data-rm-img="${i}" aria-label="Kaldır">${icon("x")}</button></div>`).join("")}</div>` : ""}
-      <div class="edit-actions">
-        <button class="btn primary" id="askGo" ${gemKey() && !askBusy ? "" : "disabled"}>${icon("sparkle")} Gönder</button>
-        <label class="btn" for="askFile">Fotoğraf ekle</label>
-      </div>
-      <a class="btn block gem-open" id="gemAsk" href="${esc(gemLink())}" target="_blank" rel="noopener">${icon("sparkle")} Gemini'de sor (Pro hesabınla)</a>
-      <input type="file" id="askFile" accept="image/*" multiple hidden>
-      <div id="askMsg" class="small" style="margin-top:8px">${gemKey() ? "" : `<span class="muted">Sormak için aşağıdan Gemini anahtarı gir.</span>`}</div>
+      <textarea id="askText" rows="3" placeholder="${list.length && !gem ? "Devam et: peki pilavı hiç yemesem? / Şunu yedim, akşama ne kalır?" : "Örn: Akşam evde mercimek çorbası, karnıyarık, pilav, cacık var. Ne kadar yiyeyim?&#10;ya da: Burger King mi, dönerci mi, ızgara köfte mi?"}"></textarea>
+      ${!gem && askImgs.length ? `<div class="ask-imgs">${askImgs.map((im, i) => `<div><img src="${im.url}" alt=""><button data-rm-img="${i}" aria-label="Kaldır">${icon("x")}</button></div>`).join("")}</div>` : ""}
+      ${gem
+        ? `<a class="btn primary block gem-go" id="gemAsk" href="${esc(gemLink())}" target="_blank" rel="noopener">${icon("sparkle")} Gemini'de sor</a>`
+        : `<div class="edit-actions">
+            <button class="btn primary" id="askGo" ${gemKey() && !askBusy ? "" : "disabled"}>${icon("sparkle")} Gönder</button>
+            <label class="btn" for="askFile">Fotoğraf ekle</label>
+          </div>
+          <input type="file" id="askFile" accept="image/*" multiple hidden>`}
+      <div id="askMsg" class="small" style="margin-top:8px">${!gem && !gemKey() ? noKeyHint() : ""}</div>
+      ${modeToggleHTML("ask")}
     </div>`;
   }
+  const noKeyHint = () => `<span class="muted">Bunun için <button class="linkbtn" data-goto="settings">Ayarlar</button>'dan Gemini anahtarını gir ya da "Gem ile" moduna geç.</span>`;
   function renderChat(scroll) {
     const box = $("#chatBox");
     if (!box) return;
@@ -1000,12 +1022,12 @@ Yemek sorduğumda:
     return { text, foods, acts, intake, base, burn, protein: foods.reduce((s, f) => s + f.protein, 0), deficit: burn - intake, note: String(data.note || ""), u: Date.now() };
   }
 
-  const copyPrompt = (text) => `${SYS.replace(/Sadece şu JSON'u döndür:[\s\S]*$/, "Sonunda toplam alınan kalori, toplam yakılan kalori (dinlenme metabolizması dahil) ve kalori açığımı yaz.")}
+  const copyPrompt = (text) => `${SYS.replace(/Sadece şu JSON'u döndür:[\s\S]*$/, "En sonda ayrı bir satırda TAM şu biçimde yaz (sayıları kalori sayfama gireceğim):\nTOPLAM ALINAN: ... kcal · EK YAKIM: ... kcal\n(EK YAKIM = sadece spor ve adımlar; dinlenme metabolizması hariç.)")}
 
 Profil: ${profile.sex === "e" ? "Erkek" : "Kadın"}, ${profile.age} yaş, ${profile.height} cm, ${profile.weight} kg. Dinlenme + günlük temel yakımım yaklaşık ${fmt(baseBurn(profile))} kcal.
 
 Gün sonu anlatımı:
-${text}`;
+${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
 
   function dayLabel(k) {
     const d = new Date(k + "T12:00:00");
@@ -1025,7 +1047,7 @@ ${text}`;
       <div class="cal-sum">
         <div><span>Alınan</span><b>${fmt(r.intake)}</b></div>
         <div><span>Yakılan</span><b>${fmt(r.burn)}</b></div>
-        <div><span>Protein</span><b>${fmt(r.protein)} g</b></div>
+        <div><span>Protein</span><b>${r.manual ? "–" : fmt(r.protein) + " g"}</b></div>
       </div>
       ${r.note ? `<p class="cal-note">${icon("sparkle")} ${esc(r.note)}</p>` : ""}
       <h3 class="cal-h">Yediklerin</h3>
@@ -1090,12 +1112,39 @@ ${text}`;
     </div>`;
   }
 
+  function dayCardHTML() {
+    const day = cal[calDate];
+    const gem = modeOf("day") === "gem";
+    const ph = "Örn: 11.000 adım attım. Sabah 25 dk eğimli yürüyüş (15 eğim 5 hız), akşam göğüs antrenmanı 50 dk + 15 dk yürüyüş.\nKahvaltı: 3 yumurta, 2 dilim peynir, 5 zeytin, 1 dilim ekmek.\nÖğle: tavuk döner dürüm, ayran.\nAkşam: 1 tabak kuru fasulye, yarım tabak pilav, salata.\nAra: 1 muz, 1 avuç fındık, 2 çay şekersiz.";
+    return `<h2>${calDate === iso(today) ? "Bugün" : esc(dayLabel(calDate))} nasıl geçti?</h2>
+      <p class="muted small">${gem
+        ? "Gününü yaz (Gem'de konuştuysan boş bırakabilirsin), <b>Gem'de hesapla</b>'ya bas, Gemini'de yapıştır. Gem'in en sonda yazdığı iki sayıyı aşağıya gir, <b>Kaydet</b>."
+        : "Gün sonunda Gemini'ye anlattığın gibi yaz: adım, spor, yediğin içtiğin her şey. Ne kadar detaylı (miktar, porsiyon) yazarsan o kadar doğru çıkar."}</p>
+      <textarea id="calText" rows="${gem ? 5 : 8}" placeholder="${esc(ph)}">${esc(day?.text || "")}</textarea>
+      ${gem ? `
+        <a class="btn primary block gem-go" id="calGem" href="${esc(gemLink())}" target="_blank" rel="noopener">${icon("sparkle")} Gem'de hesapla</a>
+        <div class="prof-grid" style="margin-top:12px">
+          <label>Alınan (kcal)<input id="mIntake" type="number" inputmode="numeric" value="${day ? esc(day.intake) : ""}" placeholder="TOPLAM ALINAN"></label>
+          <label>Spor + adım (kcal)<input id="mExtra" type="number" inputmode="numeric" value="${day ? esc(day.burn - day.base) : ""}" placeholder="EK YAKIM"></label>
+        </div>
+        <div class="edit-actions">
+          <button class="btn primary" id="calManual">Kaydet</button>
+          ${day ? `<button class="btn" id="calDel">${icon("trash")} Kaydı sil</button>` : ""}
+        </div>` : `
+        <div class="edit-actions">
+          <button class="btn primary" id="calGo" ${gemKey() ? "" : "disabled"}>${icon("sparkle")} Hesapla</button>
+          ${day ? `<button class="btn" id="calDel">${icon("trash")} Gün sonu kaydını sil</button>` : ""}
+        </div>`}
+      <div id="calMsg" class="small" style="margin-top:8px">${!gem && !gemKey() ? noKeyHint() : ""}</div>
+      ${modeToggleHTML("day")}`;
+  }
+
   function renderCal() {
     const sec = $("#view-cal");
     const p = profile;
     const day = cal[calDate];
     const isToday = calDate === iso(today);
-    const ph = "Örn: 11.000 adım attım. Sabah 25 dk eğimli yürüyüş (15 eğim 5 hız), akşam göğüs antrenmanı 50 dk + 15 dk yürüyüş.\nKahvaltı: 3 yumurta, 2 dilim peynir, 5 zeytin, 1 dilim ekmek.\nÖğle: tavuk döner dürüm, ayran.\nAkşam: 1 tabak kuru fasulye, yarım tabak pilav, salata.\nAra: 1 muz, 1 avuç fındık, 2 çay şekersiz.";
+    const _ph = "Örn: 11.000 adım attım. Sabah 25 dk eğimli yürüyüş (15 eğim 5 hız), akşam göğüs antrenmanı 50 dk + 15 dk yürüyüş.\nKahvaltı: 3 yumurta, 2 dilim peynir, 5 zeytin, 1 dilim ekmek.\nÖğle: tavuk döner dürüm, ayran.\nAkşam: 1 tabak kuru fasulye, yarım tabak pilav, salata.\nAra: 1 muz, 1 avuç fındık, 2 çay şekersiz.";
     sec.innerHTML = `
       ${!profileOk() || $("#view-cal").dataset.editProfile ? `
       <div class="card">
@@ -1126,22 +1175,10 @@ ${text}`;
       </div>
       <div id="syncNote" class="sync-note small"></div>
       ${askCardHTML()}
-      <div class="card">
-        <h2>${isToday ? "Bugün" : esc(dayLabel(calDate))} nasıl geçti?</h2>
-        <p class="muted small">Gün sonunda Gemini'ye anlattığın gibi yaz: adım, spor, yediğin içtiğin her şey. Ne kadar detaylı (miktar, porsiyon) yazarsan o kadar doğru çıkar.</p>
-        <textarea id="calText" rows="8" placeholder="${esc(ph)}">${esc(day?.text || "")}</textarea>
-        <div class="edit-actions">
-          <button class="btn primary" id="calGo" ${gemKey() ? "" : "disabled"}>${icon("sparkle")} Hesapla</button>
-          <button class="btn" id="calCopy">Gemini'ye kopyala</button>
-          ${day ? `<button class="btn" id="calDel">${icon("trash")} Gün sonu kaydını sil</button>` : ""}
-        </div>
-        <div id="calMsg" class="small" style="margin-top:8px">${gemKey() ? "" : `<span class="muted">Hesapla için aşağıdan bir kere Gemini anahtarı gir. Anahtarsız: "Gemini'ye kopyala"ya bas, Gemini uygulamasına yapıştır.</span>`}</div>
-      </div>
+      <div class="card" id="dayCard">${dayCardHTML()}</div>
       <div id="calResult">${day ? resultHTML(day) : ""}</div>
-      ${historyHTML()}
-      <div class="card" id="gemCard">${gemCardHTML()}</div>` : ""}`;
+      ${historyHTML()}` : ""}`;
     renderSync();
-    fillModels();
   }
 
   let modelList = null;
@@ -1167,7 +1204,7 @@ ${text}`;
   function gemSetupHTML() {
     const has = /^https:\/\/gemini\.google\.com\//.test(profile.gemUrl || "");
     return `<h2>Pro hesabınla Gem</h2>
-      <p class="muted small">"Gemini'de sor" düğmesi o günün bilgisini kopyalar ve Gemini'yi açar; Pro hesabınla yazarsın, sohbetlerin Gemini'nin geçmişinde kalır. Daha iyi cevap için bir kere kendi Gem'ini kur:</p>
+      <p class="muted small">"Gem ile (Pro)" modu bununla çalışır: düğmeler o günün bilgisini kopyalayıp Gemini'yi açar, Pro hesabınla yazarsın, sohbetler Gemini'nin geçmişinde kalır. Bir kere kendi Gem'ini kur:</p>
       <ol class="rules small">
         <li>Aşağıdaki <b>Talimatı kopyala</b>'ya bas.</li>
         <li><a href="https://gemini.google.com/gems/create" target="_blank" rel="noopener">Gem oluştur</a> sayfasını aç. Ad: "Antrenman Asistanı". Talimatlar kutusuna yapıştır, <b>Kaydet</b>.</li>
@@ -1178,20 +1215,19 @@ ${text}`;
         <input id="gemUrl" type="url" autocomplete="off" placeholder="https://gemini.google.com/gem/..." class="pick-q" style="flex:1;margin:0;min-width:0" value="${esc(profile.gemUrl || "")}">
         <button class="btn primary" id="gemUrlSave">Kaydet</button>
       </div>
-      <div id="gemSetupMsg" class="small ${has ? "good" : "muted"}" style="margin-top:6px">${has ? "✓ Gem bağlı. Kilon ya da hedefin değişirse talimatı yeniden kopyalayıp Gem'de güncelle." : "Gem bağlanmadıysa düğme normal Gemini'yi açar."}</div>`;
+      <div id="gemSetupMsg" class="small ${has ? "good" : "muted"}" style="margin-top:6px">${has ? "✓ Gem bağlı. Kilon ya da hedefin değişirse talimatı yeniden kopyalayıp Gem'de güncelle." : "Gem bağlanmadıysa düğmeler normal Gemini'yi açar."}</div>`;
   }
 
   function gemCardHTML() {
     return gemKey() ? `
-      ${gemSetupHTML()}
-      <h2 style="margin-top:22px">Gemini bağlantısı (site içi sohbet)</h2>
+      <h2>Gemini API anahtarı</h2>
       <p class="small"><span class="good">● Bağlı.</span> Yazdıkların, gönderdiğin görseller ve profil bilgin (yaş, boy, kilo) cevap için Google Gemini'ye gönderilir.</p>
       <label class="model-pick small muted">Model
         <select id="gemModel" disabled><option>Yükleniyor…</option></select></label>
       <p class="muted small" style="margin:6px 0 10px">Flash hızlı ve ücretsiz kotası geniş. Pro daha dikkatli düşünür (özellikle fotoğraflarda) ama daha yavaş ve ücretsiz kotası düşük; Google AI Pro kredin varsa onu seçebilirsin.</p>
       <button class="btn" id="gemOff">Bu cihazda anahtarı kaldır</button>` : `
-      ${gemSetupHTML()}
-      <h2 style="margin-top:22px">Gemini bağlantısı (site içi sohbet, ücretsiz anahtar)</h2>
+      <h2>Gemini API anahtarı (ücretsiz)</h2>
+      <p class="muted small">"Sitede (API)" modu bununla çalışır: sohbetler sitede kaydedilir, hesaplar grafiğe girer.</p>
       <ol class="rules small">
         <li><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Buraya tıkla</a>, Google hesabınla giriş yap.</li>
         <li><b>Create API key</b>'e bas, çıkan <code>AIza…</code> ile başlayan anahtarı kopyala.</li>
@@ -1207,6 +1243,11 @@ ${text}`;
   const calMsg = (t, cls = "") => { const m = $("#calMsg"); if (m) { m.className = "small " + cls; m.textContent = t; } };
   const errText = (e) => (e instanceof SyntaxError ? "Gemini'nin cevabı okunamadı, tekrar dene" : e.message);
   $("#view-cal").addEventListener("click", async (ev) => {
+    if (ev.target.closest("#calGem")) {
+      navigator.clipboard?.writeText(copyPrompt($("#calText").value.trim())).catch(() => {});
+      calMsg("Kopyalandı. Gemini'de yapıştır; en sondaki TOPLAM ALINAN ve EK YAKIM sayılarını aşağıya gir, Kaydet'e bas.", "good");
+      return;
+    }
     const ga = ev.target.closest("#gemAsk");
     if (ga) {
       // Bağlantı kendi açılır (yeni sekme / Gemini uygulaması); o sırada günün bilgisi panoya kopyalanır
@@ -1260,11 +1301,14 @@ ${text}`;
       }
       return;
     }
-    if (t.id === "calCopy") {
-      const text = $("#calText").value.trim();
-      navigator.clipboard?.writeText(copyPrompt(text || "(buraya gününü yaz)")).then(
-        () => calMsg("Kopyalandı. Gemini uygulamasını açıp yapıştır.", "good"),
-        () => calMsg("Kopyalanamadı.", "bad"));
+    if (t.id === "calManual") {
+      const intake = n0($("#mIntake").value), extra = n0($("#mExtra").value);
+      if (!(intake > 0)) { calMsg("Alınan kaloriyi gir.", "bad"); return; }
+      const base = baseBurn(profile);
+      cal[calDate] = { text: $("#calText").value.trim(), foods: [{ name: "Gem'in hesabı (toplam)", kcal: intake, protein: 0 }], acts: extra ? [{ name: "Spor + adım (Gem'in hesabı)", kcal: extra }] : [], intake, base, burn: base + extra, protein: 0, deficit: base + extra - intake, note: "", manual: 1, u: Date.now() };
+      saveCalDay(calDate);
+      renderCal();
+      $("#calResult")?.scrollIntoView({ behavior: "smooth", block: "start" });
       return;
     }
     if (t.id === "calDel") {
@@ -1311,6 +1355,57 @@ ${text}`;
       return;
     }
     if (t.dataset.calDay) { calDate = t.dataset.calDay; askImgs = []; renderCal(); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+  });
+  $("#view-cal").addEventListener("change", async (ev) => {
+    if (ev.target.id === "askFile") {
+      const files = [...ev.target.files].slice(0, Math.max(0, 4 - askImgs.length));
+      try { for (const f of files) askImgs.push(await shrink(f)); }
+      catch (e) { $("#askMsg").textContent = e.message; }
+      rerenderAsk();
+      return;
+    }
+    if (ev.target.id === "calDate" && ev.target.value) { calDate = ev.target.value > iso(today) ? iso(today) : ev.target.value; askImgs = []; renderCal(); }
+  });
+
+
+  // ---------- Ayarlar ----------
+  function renderSettings() {
+    const sec = $("#view-settings");
+    sec.innerHTML = `
+      <div class="card" id="gemCard">${gemCardHTML()}</div>
+      <div class="card" id="gemSetupCard">${gemSetupHTML()}</div>
+      <div class="card" id="ghCard"></div>
+      <p class="muted small credit">Anahtarlar sadece bu cihazda saklanır; telefonda ve bilgisayarda birer kere gir. Profil, Gem bağlantısı ve kayıtlar sunucuda.</p>`;
+    renderGh();
+    fillModels();
+  }
+  $("#view-settings").addEventListener("click", async (ev) => {
+    const t = ev.target.closest("button");
+    if (!t) return;
+    const msg = (s, c = "") => { const m = $("#ghMsg"); if (m) { m.className = "small " + c; m.textContent = s; } };
+    const calMsg = (s, c = "") => { const m = $("#gemMsg"); if (m) { m.className = "small " + c; m.textContent = s; } };
+    if (t.id === "ghConnect") {
+      const v = $("#ghToken").value.trim();
+      if (!v) return;
+      localStorage.setItem(TOKEN_KEY, v);
+      t.disabled = true; t.textContent = "Kontrol…";
+      gh(`https://api.github.com/repos/${REPO}`).then((r) => r.json()).then((j) => {
+        if (!j.permissions?.push) throw new Error("Anahtarın bu depoya yazma izni yok (Contents: Read and write seçili mi?)");
+        renderGh();
+        msg("✓ GitHub'a bağlandı. Düzenle'de Kaydet'e basınca program GitHub'a yazılır.", "good");
+      }).catch((e) => {
+        localStorage.removeItem(TOKEN_KEY);
+        renderGh();
+        $("#ghMsg").textContent = "Bağlanamadı: " + e.message;
+      });
+      return;
+    }
+    if (t.id === "ghOff") {
+      if (!t.dataset.confirm) { t.dataset.confirm = "1"; t.textContent = "Emin misin? Tekrar bas (program silinmez)"; return; }
+      localStorage.removeItem(TOKEN_KEY);
+      renderGh();
+      return;
+    }
     if (t.id === "gemConnect") {
       const v = $("#gemToken").value.trim();
       if (!v) return;
@@ -1320,7 +1415,7 @@ ${text}`;
         if (!r.ok) throw new Error(r.status === 400 || r.status === 403 ? "Anahtar geçersiz" : "Google hatası " + r.status);
         localStorage.setItem(GEM_KEY, v);
         modelList = null;
-        renderCal();
+        renderSettings();
         calMsg("✓ Gemini'ye bağlandı.", "good");
       } catch (e) {
         $("#gemMsg").textContent = "Bağlanamadı: " + e.message;
@@ -1341,33 +1436,38 @@ ${text}`;
       if (v && !/^https:\/\/gemini\.google\.com\//.test(v)) { gm.className = "small bad"; gm.textContent = "Bağlantı https://gemini.google.com/ ile başlamalı."; return; }
       profile = { ...profile, gemUrl: v };
       saveProfile();
-      renderCal();
-      $("#gemCard")?.scrollIntoView({ block: "start" });
+      renderSettings();
+      $("#gemSetupCard")?.scrollIntoView({ block: "start" });
       return;
     }
     if (t.id === "gemOff") {
       if (!t.dataset.confirm) { t.dataset.confirm = "1"; t.textContent = "Emin misin? Tekrar bas (kayıtlar silinmez)"; return; }
       localStorage.removeItem(GEM_KEY);
-      renderCal();
+      renderSettings();
     }
   });
-  $("#view-cal").addEventListener("change", async (ev) => {
-    if (ev.target.id === "askFile") {
-      const files = [...ev.target.files].slice(0, Math.max(0, 4 - askImgs.length));
-      try { for (const f of files) askImgs.push(await shrink(f)); }
-      catch (e) { $("#askMsg").textContent = e.message; }
-      rerenderAsk();
-      return;
-    }
+  $("#view-settings").addEventListener("change", (ev) => {
     if (ev.target.id === "gemModel") {
       if (ev.target.value) localStorage.setItem(GEM_MODEL_KEY, ev.target.value); else localStorage.removeItem(GEM_MODEL_KEY);
-      return;
     }
-    if (ev.target.id === "calDate" && ev.target.value) { calDate = ev.target.value > iso(today) ? iso(today) : ev.target.value; askImgs = []; renderCal(); }
+  });
+
+  // Mod seçici (Sitede / Gem ile) ve "Ayarlar'a git" bağlantıları
+  document.addEventListener("click", (ev) => {
+    const go = ev.target.closest("[data-goto]");
+    if (go) { showView(go.dataset.goto); renderAll(); window.scrollTo({ top: 0 }); return; }
+    const mb = ev.target.closest("[data-mode-for]");
+    if (!mb) return;
+    const k = mb.dataset.modeFor;
+    modes[k] = mb.dataset.mode;
+    localStorage.setItem(MODE_KEY, JSON.stringify(modes));
+    if (k === "edit") { const txt = $("#aiEdit")?.value || ""; $("#aiCard").innerHTML = aiCardHTML(txt); }
+    if (k === "ask") rerenderAsk();
+    if (k === "day") { const txt = $("#calText")?.value || ""; $("#dayCard").innerHTML = dayCardHTML(); $("#calText").value = txt; }
   });
 
   // ---------- Views ----------
-  const VIEWS = { plan: "Antrenman", cal: "Kalori", edit: "Programı düzenle", rules: "Bilgi" };
+  const VIEWS = { plan: "Antrenman", cal: "Kalori", edit: "Programı düzenle", settings: "Ayarlar", rules: "Bilgi" };
   function showView(v) {
     view = v;
     document.querySelectorAll(".tabbar button").forEach((b) => b.classList.toggle("active", b.dataset.view === v));
@@ -1388,6 +1488,7 @@ ${text}`;
     if (view === "plan") renderPlan();
     if (view === "edit") renderEdit();
     if (view === "cal") renderCal();
+    if (view === "settings") renderSettings();
   }
   $("#todayLabel").textContent = "Bugün, " + today.toLocaleDateString("tr-TR", { day: "numeric", month: "long" });
   showView("plan");
