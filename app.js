@@ -1300,7 +1300,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   function chatHTML(kind) {
     const t = activeThread(kind, false);
     const all = t ? t.msgs : [];
-    if (!all.length && !busy[kind]) return `<p class="muted small chat-empty">${kind === "food" ? "Henüz mesaj yok. Seçenekleri yaz ya da fotoğraf ekle." : "Henüz mesaj yok. Aklına ne gelirse sor: \"dizim ağrıyor ne yapmalıyım?\", \"bugün antrenmana gitmesem olur mu?\"..."}</p>`;
+    if (!all.length && !busy[kind]) return "";
     const LIMIT = 30;
     const list = showAll[kind] ? all : all.slice(-LIMIT);
     let html = all.length > list.length ? `<button class="linkbtn chat-more" data-chat-more="${kind}">Daha eski ${all.length - list.length} mesajı göster</button>` : "";
@@ -1349,7 +1349,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       </div>
       ${histOpen[kind] ? `<div class="thread-list">${histHTML(kind)}</div>` : ""}
       <div class="chat" id="chatBox-${kind}">${chatHTML(kind)}</div>
-      <textarea id="chatText-${kind}" class="chat-input" rows="3" placeholder="${kind === "food"
+      <textarea id="chatText-${kind}" class="chat-input" rows="3" enterkeyhint="send" placeholder="${kind === "food"
         ? (n ? "Devam et: peki pilavı hiç yemesem? / Şunu yedim, akşama ne kalır?" : "Örn: Akşam evde mercimek çorbası, karnıyarık, pilav, cacık var. Ne kadar yiyeyim?&#10;ya da: Burger King mi, dönerci mi, ızgara köfte mi?")
         : "Örn: Bugün dizim ağrıyor, antrenman yapmalı mıyım?"}"></textarea>
       ${pend[kind].length ? `<div class="ask-imgs">${pend[kind].map((im, i) => `<div><img src="${im.url}" alt=""><button data-rm-img="${kind}:${i}" aria-label="Kaldır">${icon("x")}</button></div>`).join("")}</div>` : ""}
