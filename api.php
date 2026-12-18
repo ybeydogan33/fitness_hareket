@@ -25,7 +25,7 @@ $method = $_SERVER['REQUEST_METHOD'];
 if (auth_has_creds() && !auth_ok()) out(['e' => 'login'], 401);
 
 if ($method === 'GET' && $a === 'auth') {
-  out(['ok' => 1, 'hasLogin' => auth_has_creds(), 'user' => auth_has_creds() ? auth_creds()['user'] : '', 'viaCookie' => auth_token_valid(), 'oldLock' => auth_basic_user() !== '']);
+  out(['ok' => 1, 'hasLogin' => auth_has_creds(), 'user' => auth_has_creds() ? auth_creds()['user'] : '', 'viaCookie' => auth_token_valid()]);
 }
 
 if ($method === 'GET' && $a === 'img') {

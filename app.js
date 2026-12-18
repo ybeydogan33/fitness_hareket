@@ -1925,7 +1925,6 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         <p class="small">Siteye kendi giriş ekranını kur: temaya uygun, <b>Beni hatırla</b> ile o cihazda 1 yıl tekrar sormaz. Sıra önemli: <b>1)</b> burada kullanıcı adı ve şifre belirle, <b>2)</b> yeni ekrandan bir kere giriş yap, <b>3)</b> en son SiteGround'daki eski kilidi kaldır. Eski kilidi önce kaldırma: site açıkta kalır.</p>
         ${form("", "Girişi kur")}` : `
         <p class="small"><span class="good">● Kurulu.</span> Kullanıcı: <b>${esc(s.user)}</b>${s.viaCookie ? " · bu cihaz hatırlanıyor" : ""}</p>
-        ${s.oldLock ? `<div class="card-note"><b>Son adım:</b> SiteGround'daki eski şifre penceresini kaldır: Site Tools → <b>Security → Protected URLs</b> → <code>/antrenman</code> satırındaki çöp kutusu. Sonra siteyi yeniden aç; yeni giriş ekranı gelecek.</div>` : ""}
         <details class="tmpl"><summary>Şifreyi değiştir</summary>${form("", "Kaydet")}</details>
         <div class="btn-row" style="margin-top:12px">
           ${s.viaCookie ? `<button class="btn" id="lgOut">Çıkış yap</button>` : ""}
@@ -1992,7 +1991,6 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         await renderLogin();
         const m2 = $("#lgMsg"); m2.className = "small good";
         if (!first) m2.textContent = "✓ Şifre değişti.";
-        else if (st.oldLock) m2.textContent = "✓ Giriş kuruldu. Şimdi SiteGround'daki eski kilidi kaldır (yukarıdaki son adım); sonra siteyi açınca yeni giriş ekranı gelecek.";
         else { m2.textContent = "✓ Giriş kuruldu. Yeni giriş ekranı açılıyor: bir kere giriş yap (Beni hatırla işaretli kalsın), sonra eski kilidi kaldır."; setTimeout(() => { location.href = "./"; }, 2000); }
       } catch (e) { m.className = "small bad"; m.textContent = e.message; t.disabled = false; }
       return;

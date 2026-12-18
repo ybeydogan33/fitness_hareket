@@ -20,8 +20,9 @@ function auth_creds() { global $base; return auth_rj("$base/auth.json", null); }
 function auth_has_creds() { $c = auth_creds(); return is_array($c) && !empty($c['user']) && !empty($c['hash']); }
 
 // SiteGround "Protected URLs" (tarayıcı şifre penceresi) hâlâ açık mı?
+// Sadece sunucunun kendi doğruladığı kullanıcı (PHP_AUTH_USER istemciden gelir, kullanılmaz)
 function auth_basic_user() {
-  foreach (['REMOTE_USER', 'REDIRECT_REMOTE_USER', 'PHP_AUTH_USER'] as $k) if (!empty($_SERVER[$k])) return $_SERVER[$k];
+  foreach (['REMOTE_USER', 'REDIRECT_REMOTE_USER'] as $k) if (!empty($_SERVER[$k])) return $_SERVER[$k];
   return '';
 }
 
@@ -39,8 +40,9 @@ function auth_token_valid() {
   return isset($tokens[$h]) && ($tokens[$h]['exp'] ?? 0) > time();
 }
 
-// İçeri girebilir mi: geçerli çerez ya da (geçiş dönemi) SiteGround kilidinden geçmiş olmak
-function auth_ok() { return auth_token_valid() || auth_basic_user() !== ''; }
+// İçeri girebilir mi: sadece geçerli giriş çerezi.
+// (Tarayıcının gönderdiği "Authorization" başlığına güvenilmez: istemci uydurabilir.)
+function auth_ok() { return auth_token_valid(); }
 
 function auth_login($user, $pass, $remember) {
   global $base;
