@@ -290,6 +290,25 @@
     weekOffset += b.id === "wPrev" ? -1 : 1;
     renderAll();
   });
+  // Gün şeridini sola/sağa kaydırınca sonraki/önceki haftaya geç
+  let dsw = null;
+  $("#dayTabs").addEventListener("touchstart", (e) => {
+    const t = e.touches[0];
+    dsw = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+  }, { passive: true });
+  $("#dayTabs").addEventListener("touchend", (e) => {
+    if (!dsw) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - dsw.x, dy = t.clientY - dsw.y;
+    dsw = null;
+    if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    weekOffset += dx < 0 ? 1 : -1;
+    renderAll();
+    const el = $("#dayTabs");
+    el.classList.remove("swipe-next", "swipe-prev");
+    void el.offsetWidth;
+    el.classList.add(dx < 0 ? "swipe-next" : "swipe-prev");
+  }, { passive: true });
 
   // Off günü: alttan açılan panel
   function openSheet() {
@@ -1673,7 +1692,6 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       </div>
       <div class="chart weekly">${bars}</div>
       ${rows || `<p class="muted small" style="margin:10px 0 0">Bu hafta kayıt yok.</p>`}
-      <button class="btn block" id="calExport" style="margin-top:12px">Kayıtları yedekle (dosya indir)</button>
     </div>`;
   }
 
@@ -1939,16 +1957,6 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       renderCal();
       return;
     }
-    if (t.id === "calExport") {
-      const lines = ["Tarih;Alınan kcal;Yakılan kcal;Açık kcal;Protein g;Yazılan"];
-      Object.keys(cal).sort().forEach((k) => { const r = cal[k]; lines.push([k, r.intake, r.burn, r.deficit, r.protein, '"' + String(r.text || "").replace(/"/g, '""') + '"'].join(";")); });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\n")], { type: "text/csv;charset=utf-8" }));
-      a.download = `kalori-kayit-${iso(today)}.csv`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      return;
-    }
     if (t.dataset.calDay) { showPreview(t.dataset.calDay); return; }
     if (t.dataset.itemDel) {
       if (!t.dataset.confirm) { t.dataset.confirm = "1"; t.classList.add("confirm"); t.title = "Silmek için tekrar bas"; return; }
@@ -1983,6 +1991,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       <div class="card" id="gemCard">${gemCardHTML()}</div>
       <div class="card" id="loginCard"><h2>Site girişi</h2><p class="muted small">Yükleniyor…</p></div>
       <div class="card" id="ghCard"></div>
+      <div class="card"><h2>Kayıtları yedekle</h2><p class="muted small">Bütün günlerin kalori kayıtlarını Excel'de açılabilen bir dosya (CSV) olarak indirir.</p><button class="btn block" id="calExport">Kayıtları yedekle (dosya indir)</button></div>
       <p class="muted small credit">Profil, kayıtlar, sohbetler, Gemini ve GitHub anahtarları, off günü ve seçimlerin sunucuda saklanır; telefonda ve bilgisayarda aynıdır.</p>
       ${$("#rulesTpl").innerHTML}`;
     renderGh();
@@ -2020,6 +2029,16 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     if (!t) return;
     const msg = (s, c = "") => { const m = $("#ghMsg"); if (m) { m.className = "small " + c; m.textContent = s; } };
     const calMsg = (s, c = "") => { const m = $("#gemMsg"); if (m) { m.className = "small " + c; m.textContent = s; } };
+    if (t.id === "calExport") {
+      const lines = ["Tarih;Alınan kcal;Yakılan kcal;Açık kcal;Protein g;Yazılan"];
+      Object.keys(cal).sort().forEach((k) => { const r = cal[k]; lines.push([k, r.intake, r.burn, r.deficit, r.protein, '"' + String(r.text || "").replace(/"/g, '""') + '"'].join(";")); });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\n")], { type: "text/csv;charset=utf-8" }));
+      a.download = `kalori-kayit-${iso(today)}.csv`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      return;
+    }
     if (t.id === "ghConnect") {
       const v = $("#ghToken").value.trim();
       if (!v) return;
@@ -2143,14 +2162,64 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     Object.keys(VIEWS).forEach((k) => ($("#view-" + k).hidden = k !== v));
     document.body.dataset.view = v;
     $("#pageTitle").textContent = VIEWS[v];
+    try { localStorage.setItem("fitness-view", v); } catch {}
+  }
+  function goView(v) {
+    if (v === view) return;
+    showView(v);
+    renderAll();
+    window.scrollTo({ top: 0 });
   }
   document.querySelector(".tabbar").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-view]");
-    if (!b || b.dataset.view === view) return;
-    showView(b.dataset.view);
-    renderAll();
-    window.scrollTo({ top: 0 });
+    if (b) goView(b.dataset.view);
   });
+
+  // Sayfada sağa/sola kaydırınca yandaki sekmeye geç (menüdeki sırayla)
+  const ORDER = [...document.querySelectorAll(".tabbar button[data-view]")].map((b) => b.dataset.view);
+  let sw = null;
+  const scrollsX = (el) => {
+    for (; el && el !== document.body; el = el.parentElement) {
+      const ox = getComputedStyle(el).overflowX;
+      if ((ox === "auto" || ox === "scroll") && el.scrollWidth > el.clientWidth) return true;
+    }
+    return false;
+  };
+  document.addEventListener("touchstart", (e) => {
+    const t = e.touches[0];
+    sw = null;
+    if (e.touches.length !== 1 || !$("#sheet").hidden || !$("#lightbox").hidden) return;
+    if (t.clientX < 24 || t.clientX > window.innerWidth - 24) return; // tarayıcının kenar (geri) hareketi
+    if (e.target.closest("input, textarea, select, .tabbar, .days") || scrollsX(e.target)) return;
+    if (window.getSelection && String(window.getSelection())) return;
+    // Kalori'deki haftalık grafik: kaydırınca haftalar arası geçer, sekme değişmez
+    const hist = !!e.target.closest("#histCard .chart.weekly, #histCard .week-nav");
+    sw = { x: t.clientX, y: t.clientY, t: Date.now(), hist };
+  }, { passive: true });
+  document.addEventListener("touchend", (e) => {
+    if (!sw) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - sw.x, dy = t.clientY - sw.y, dt = Date.now() - sw.t;
+    const hist = sw.hist;
+    sw = null;
+    if (hist) {
+      if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      const next = Math.min(0, histWeek + (dx < 0 ? 1 : -1));
+      if (next === histWeek) return;
+      histWeek = next;
+      $("#histCard").outerHTML = historyHTML();
+      $("#histCard .chart.weekly")?.classList.add(dx < 0 ? "swipe-next" : "swipe-prev");
+      return;
+    }
+    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 2 || dt > 700) return;
+    const i = ORDER.indexOf(view) + (dx < 0 ? 1 : -1);
+    if (i < 0 || i >= ORDER.length) return;
+    goView(ORDER[i]);
+    const m = $("main");
+    m.classList.remove("swipe-next", "swipe-prev");
+    void m.offsetWidth;
+    m.classList.add(dx < 0 ? "swipe-next" : "swipe-prev");
+  }, { passive: true });
 
   function renderAll() {
     queueMicrotask(restoreDrafts);
@@ -2162,7 +2231,10 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     if (view === "chat") renderChatView();
   }
   $("#todayLabel").textContent = "Bugün, " + today.toLocaleDateString("tr-TR", { day: "numeric", month: "long" });
-  showView("plan");
+  // Yenileyince en son açık sekmede kal
+  let startView = "plan";
+  try { const lv = localStorage.getItem("fitness-view"); if (VIEWS[lv]) startView = lv; } catch {}
+  showView(startView);
   renderAll();
   loadRemote();
   syncLoad().then(() => { processQueue(); fillModels(); });
