@@ -1,0 +1,29 @@
+# Tek seferlik: site giriş hesabını (auth.json) yedek adıyla kenara alır; "Hesap kur" ekranı açılır.
+# Kayıtlara dokunmaz. Elle çalıştırılır (Actions → Giriş hesabını sıfırla → Run workflow).
+name: Giriş hesabını sıfırla
+on:
+  workflow_dispatch:
+jobs:
+  reset:
+    runs-on: ubuntu-latest
+    steps:
+      - name: SSH anahtarını hazırla
+        env:
+          SSH_KEY: ${{ secrets.SG_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SG_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_deploy ~/.ssh/known_hosts
+      - name: auth.json'u kenara al (silmez)
+        env:
+          SG_HOST: ${{ secrets.SG_HOST }}
+          SG_USER: ${{ secrets.SG_USER }}
+          SG_PORT: ${{ secrets.SG_PORT }}
+        run: |
+          ssh -i ~/.ssh/id_deploy -o IdentitiesOnly=yes -o BatchMode=yes -p "$SG_PORT" "$SG_USER@$SG_HOST" '
+            for d in www/yavuz.beydogan.com/antrenman-data www/yavuz.beydogan.com/public_html/antrenman/_data; do
+              if [ -f "$d/auth.json" ]; then mv "$d/auth.json" "$d/auth.json.yedek-$(date +%Y%m%d-%H%M%S)"; echo "kenara alındı: $d"; fi
+              rm -f "$d/tokens.json" "$d/fails.json"
+            done'
