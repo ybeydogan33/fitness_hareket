@@ -915,7 +915,7 @@ Görevin yeni notu kalemlere ayırmak:
 3) Notta günün TOPLAM adım sayısı geçiyorsa ("adımım 11.000 oldu", "bugün 9000 adım") onu {"name":"Günlük adım (N)","kcal":...,"steps":N} olarak yaz: bu, günün önceki adım kaydının yerine geçer. Önceki kayıtlarda ayrıca yazılmış yürüyüşler varsa adım kalorisinden o yürüyüşlerin payını düş, iki kere sayma.
 4) Notta saat geçiyorsa ("8'de", "saat 10:30", "öğlen 1'de") time alanına "08:00" biçiminde yaz; geçmiyorsa null.
 5) Önceki kayıtlarda zaten yazılmış bir şeyi tekrar yazıyorsa ve aynı şey olduğu açıksa tekrar sayma, note'ta belirt.
-6) Not yemek ya da hareket içermiyorsa (soru, sohbet) diziler boş kalsın; note'ta kısaca "Bunu Ne yesem? ya da Sohbet'e sorabilirsin" de.
+6) Not yemek ya da hareket içermiyorsa (soru, sohbet) diziler boş kalsın; note'ta kısaca "Bunu Sohbet'e sorabilirsin" de.
 note: en fazla 1 kısa cümle (gerekmiyorsa boş).
 Sadece şu JSON'u döndür:
 {"time":null,"foods":[{"name":"...","kcal":0,"protein":0}],"activities":[{"name":"...","kcal":0}],"note":""}`;
@@ -1186,7 +1186,8 @@ Sadece şu JSON'u döndür:
 - Türkçe, samimi ve net konuş. Gerektiği kadar uzun yaz; kısa soruya kısa cevap ver.
 - Biçim: düz metin; gerekirse **kalın** ve "- " ile başlayan maddeler kullan. Başlık (#) ve tablo kullanma.
 - Spor/sağlık sorularında kullanıcının bilgilerini (aşağıda) dikkate al. Dizinden rahatsız; dizi zorlamayan öneriler ver.
-- Ağrı, sakatlık, ilaç gibi konularda genel ve güvenli bilgi ver; teşhis koyma. Ağrı şiddetliyse, şişlik/kilitlenme/basamayacak durum varsa ya da birkaç günde geçmiyorsa doktora veya fizyoterapiste gitmesini açıkça söyle; acil belirtileri belirt.`;
+- Ağrı, sakatlık, ilaç gibi konularda genel ve güvenli bilgi ver; teşhis koyma. Ağrı şiddetliyse, şişlik/kilitlenme/basamayacak durum varsa ya da birkaç günde geçmiyorsa doktora veya fizyoterapiste gitmesini açıkça söyle; acil belirtileri belirt.
+- Yemek sorularında ("bu mu bu mu?", "şunu yiyebilir miyim?", menü/raf fotoğrafı): ilk cümlede net seçimi söyle ("X'i ye, Y'yi yeme."). Sonra her seçenek için bir madde: **ad** — yaklaşık kalori ve protein, karar (ye / az ye / yeme) ve kısa sebep; yenecekse NE KADAR (1 tabak ~250 g, yarım kase, 2 ince dilim ekmek gibi). Bugünün kalan kalori bütçesini (aşağıda) ve aynı gün sohbette "şunu yedim" dediklerini hesaba kat. Bütçeyi aşacak ya da hedefe açıkça zarar verecek seçeneğe net "yeme" de. Türkiye'deki tipik porsiyonlara göre tahmin et.`;
 
   function budgetInfo(k = calDate) {
     const goal = +profile.goal || 500;
@@ -1258,6 +1259,7 @@ Kullanıcı hakkında:
 ${profileOk() ? profileLine() : "(profil girilmemiş)"}
 Kilo veriyor; günlük kalori açığı hedefi ${b.goal} kcal. Haftalık program: ${days}. Sabah ve antrenman sonrası eğimli yürüyüş yapıyor.
 Şu an: ${now}. Bugünkü antrenman: ${todayWorkout() || "bilinmiyor"}.
+Günlük yemesi gereken yaklaşık: ${fmt(b.target)} kcal. ${r ? `Bugün kayıtlı: ${(r.entries || []).map((e) => `${e.time} ${e.foods.map((f) => f.name).join(", ") || e.text}`).join("; ") || r.foods.map((f) => f.name).join(", ")} — toplam ${fmt(r.intake)} kcal; kalan bütçe ~${fmt(b.target - r.intake)} kcal.` : "Bugün için kalori kaydı yok."}
 ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   }
 
@@ -1772,7 +1774,6 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       </div>
       ${!isToday ? `<button class="btn block today-btn" id="goToday">${icon("calendar")} Bugüne dön</button>` : ""}
       <div id="syncNote" class="sync-note small"></div>
-      ${chatCardHTML("food")}
       <div class="card" id="dayCard">${dayCardHTML()}</div>
       ${historyHTML()}
       <div id="calResult">${previewHTML()}</div>` : ""}`;
@@ -1791,13 +1792,13 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     return gemKey() ? `
       <h2>Gemini API anahtarı</h2>
       <p class="small"><span class="good">● Bağlı.</span> Yazdıkların, gönderdiğin görseller ve profil bilgin (yaş, boy, kilo) cevap için Google Gemini'ye gönderilir.</p>
-      <p class="muted small" style="margin:6px 0 10px">Model her bölümün altından ayrı seçilir (Günün kaydı, Ne yesem?, Sohbet, Gemini ile değiştir); yanında bugünkü kullanım ve limit yazar. Ücretsiz katmanda Pro olmadığı için listede yok.</p>
+      <p class="muted small" style="margin:6px 0 10px">Model her bölümün altından ayrı seçilir (Bugünkü kalori, Sohbet, Gemini ile değiştir); yanında bugünkü kullanım ve limit yazar. Ücretsiz katmanda Pro olmadığı için listede yok.</p>
       <h3 class="cal-h">Kota ve kullanım</h3>
       <div id="usageBox"></div>
-      <p class="muted small" style="margin:8px 0 0">Ücretsiz katman (AI Studio'ya göre): her Flash sürümü günde <b>20</b>, Flash-Lite 3.x günde <b>500</b> istek; dakikada 5 (Lite 15). Kalori hesabı (günün kaydı) önce Flash'ları sırayla kullanır (her sürümün ayrı 20 hakkı var), sonra Flash-Lite'a geçer. Ne yesem? ve Sohbet doğrudan Flash-Lite ile cevaplanır, Flash hakkın kalori hesabına kalır. Hepsi doluysa mesajın kayıtlı kalır, kota yenilenince yeniden gönderebilirsin.</p>
+      <p class="muted small" style="margin:8px 0 0">Ücretsiz katman (AI Studio'ya göre): her Flash sürümü günde <b>20</b>, Flash-Lite 3.x günde <b>500</b> istek; dakikada 5 (Lite 15). Kalori hesabı (günün kaydı) önce Flash'ları sırayla kullanır (her sürümün ayrı 20 hakkı var), sonra Flash-Lite'a geçer. Sohbet doğrudan Flash-Lite ile cevaplanır, Flash hakkın kalori hesabına kalır. Hepsi doluysa mesajın kayıtlı kalır, kota yenilenince yeniden gönderebilirsin.</p>
       <button class="btn" id="gemOff" style="margin-top:12px">Anahtarı kaldır (tüm cihazlardan)</button>` : `
       <h2>Gemini API anahtarı (ücretsiz)</h2>
-      <p class="muted small">Ne yesem?, Sohbet, gün sonu hesabı ve Gemini ile değiştir bununla çalışır.</p>
+      <p class="muted small">Bugünkü kalori, Sohbet ve Gemini ile değiştir bununla çalışır.</p>
       <ol class="rules small">
         <li><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Buraya tıkla</a>, Google hesabınla giriş yap.</li>
         <li><b>Create API key</b>'e bas, çıkan <code>AIza…</code> ile başlayan anahtarı kopyala.</li>
