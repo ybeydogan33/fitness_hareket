@@ -509,7 +509,7 @@ Sadece şu JSON'u döndür:
 {"text":"programın tamamı, satırlar \\n ile","summary":"ne değişti, 1 cümle","targets":{"english name küçük harf":{"m":"Çalışan bölge","f":"Nerede yanmalı","w":"Başka yerde hissederse ne yapsın"}}}`;
   async function aiEditProgram(current, ask) {
     const names = EX_INDEX.map((e) => e[1]).join("; ");
-    return gemini(EDIT_SYS, [{ text: `Mevcut program:\n${current}\n\nİstenen değişiklik:\n${ask}\n\nGörseli olan İngilizce hareket adları:\n${names}` }], 0.3);
+    return gemini(EDIT_SYS, [{ text: `Mevcut program:\n${current}\n\nİstenen değişiklik:\n${ask}\n\nGörseli olan İngilizce hareket adları:\n${names}` }], 0.3, null, true, false, "edit");
   }
   function aiCardHTML(txt = "") {
     return `<h2>${icon("sparkle")} Gemini ile değiştir</h2>
@@ -520,6 +520,7 @@ Sadece şu JSON'u döndür:
         <button class="btn" id="aiUndo" ${aiUndo == null ? "hidden" : ""}>Geri al</button>
       </div>
       <div id="aiMsg" class="small" style="margin-top:8px">${!localStorage.getItem("fitness-gemini-key") ? `<span class="muted">Bunun için <button class="linkbtn" data-goto="settings">Ayarlar</button>'dan Gemini anahtarını gir.</span>` : ""}</div>
+      ${modelSelectHTML("edit")}
       <div class="usage-line small muted"></div>`;
   }
   function renderEdit() {
@@ -800,6 +801,7 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
   const SETTINGS = {
     log: { get: () => log, set: (v) => { log = asObj(v); localStorage.setItem(STORE_KEY, JSON.stringify(log)); }, has: () => Object.keys(log).length > 0 },
     active: { get: () => active, set: (v) => { active = asObj(v); localStorage.setItem(ACTIVE_KEY, JSON.stringify(active)); }, has: () => Object.keys(active).length > 0 },
+    models: { get: () => modelPref, set: (v) => { modelPref = asObj(v); localStorage.setItem(MODEL_PREF_KEY, JSON.stringify(modelPref)); }, has: () => Object.keys(modelPref).length > 0 },
     model: { get: () => localStorage.getItem(GEM_MODEL_KEY) || "", set: (v) => (v ? localStorage.setItem(GEM_MODEL_KEY, v) : localStorage.removeItem(GEM_MODEL_KEY)), has: () => !!localStorage.getItem(GEM_MODEL_KEY) },
     ghToken: { get: () => localStorage.getItem(TOKEN_KEY) || "", set: (v) => (v ? localStorage.setItem(TOKEN_KEY, v) : localStorage.removeItem(TOKEN_KEY)), has: () => !!localStorage.getItem(TOKEN_KEY) },
     gemKey: { get: () => localStorage.getItem(GEM_KEY) || "", set: (v) => (v ? localStorage.setItem(GEM_KEY, v) : localStorage.removeItem(GEM_KEY)), has: () => !!localStorage.getItem(GEM_KEY) },
@@ -928,6 +930,7 @@ Sadece şu JSON'u döndür:
     return "Gemini bugün: " + list.map(([m, e]) => `${shortModel(m)} ${e.n}${e.limit ? "/" + e.limit : ""}${e.full ? " (dolu)" : ""}`).join(", ") + ` · yenilenme ${resetText()}`;
   }
   function renderUsage() {
+    refreshModelSelects();
     document.querySelectorAll(".usage-line").forEach((el) => { el.textContent = gemKey() ? usageSummary() : ""; });
     const box = $("#usageBox");
     if (!box) return;
@@ -970,23 +973,76 @@ Sadece şu JSON'u döndür:
   const verOf = (id) => parseFloat((id.match(/gemini-(\d+(?:\.\d+)?)-/) || [])[1] || 0);
   // Flash'ların her sürümünün ayrı günlük kotası var: önce Flash'lar (yeniden eskiye), sonra Flash-Lite'lar.
   // liteFirst: öncelikli olmayan işler (Ne yesem?, Sohbet) önce Flash-Lite ile; Flash kotası kalori hesabına kalsın.
-  async function modelChain(liteFirst) {
+  // Bölüm başına model seçimi: entry (kalori hesabı), food (Ne yesem?), genel (Sohbet), edit (Gemini ile değiştir)
+  const MODEL_PREF_KEY = "fitness-model-pref";
+  let modelPref = readJSON(MODEL_PREF_KEY) || {};
+  const TASK_LITE = { entry: false, food: true, genel: true, edit: false };
+  // Bilinen ücretsiz günlük limitler (AI Studio, Aralık 2026). Kota hatasından öğrenilen sayı bunun önüne geçer.
+  function knownLimit(id) {
+    if (/pro/.test(id)) return 0;
+    if (/flash-lite/.test(id)) return id === "gemini-flash-lite-latest" || verOf(id) >= 3 ? 500 : 20;
+    if (/flash/.test(id)) return 20;
+    return null;
+  }
+  function quotaText(id) {
+    const e = (usage[ptDay()] || {})[id] || { n: 0 };
+    const lim = e.limit || knownLimit(id);
+    if (lim === 0) return "ücretsiz katmanda yok";
+    if (e.full) return `bugün ${e.n}/${lim ?? "?"} · doldu`;
+    return `bugün ${e.n}/${lim ?? "?"}`;
+  }
+  function selectableModels() {
+    const ids = readJSON(MODELS_CACHE)?.ids || [];
+    const pick = (re) => ids.filter((i) => re.test(i)).sort((a, b) => verOf(b) - verOf(a));
+    const list = [...pick(/^gemini-\d+(\.\d+)?-flash$/), ...pick(/^gemini-\d+(\.\d+)?-flash-lite$/), ...pick(/^gemini-\d+(\.\d+)?-pro$/)];
+    return list.length ? list : ["gemini-flash-latest", "gemini-flash-lite-latest"];
+  }
+  function modelSelectHTML(task) {
+    if (!gemKey()) return "";
+    const cur = modelPref[task] || "";
+    const list = selectableModels();
+    if (cur && !list.includes(cur)) list.unshift(cur);
+    const auto = TASK_LITE[task] ? "Otomatik (önce Flash-Lite)" : "Otomatik (önce Flash)";
+    return `<label class="model-row"><span>Model</span>
+      <select data-model-for="${task}">
+        <option value="">${auto}</option>
+        ${list.map((id) => `<option value="${esc(id)}" ${id === cur ? "selected" : ""}>${esc(shortModel(id))} · ${esc(quotaText(id))}</option>`).join("")}
+      </select></label>`;
+  }
+  // Seçicilerdeki kota yazılarını yenile (seçim korunur)
+  function refreshModelSelects() {
+    document.querySelectorAll("select[data-model-for]").forEach((sel) => {
+      const wrap = document.createElement("div");
+      wrap.innerHTML = modelSelectHTML(sel.dataset.modelFor);
+      const fresh = wrap.querySelector("select");
+      if (fresh) sel.innerHTML = fresh.innerHTML;
+    });
+  }
+  document.addEventListener("change", (ev) => {
+    const task = ev.target.dataset?.modelFor;
+    if (!task) return;
+    if (ev.target.value) modelPref[task] = ev.target.value; else delete modelPref[task];
+    localStorage.setItem(MODEL_PREF_KEY, JSON.stringify(modelPref));
+    shareSetting("models");
+  });
+
+  async function modelChain(liteFirst, task) {
     const ids = await modelIds();
     const pick = (re) => ids.filter((i) => re.test(i)).sort((a, b) => verOf(b) - verOf(a));
     const flashes = ["gemini-flash-latest", ...pick(/^gemini-\d+(\.\d+)?-flash$/)];
     const lites = ["gemini-flash-lite-latest", ...pick(/^gemini-\d+(\.\d+)?-flash-lite$/)];
-    const chosen = localStorage.getItem(GEM_MODEL_KEY);
-    const chain = [...new Set(liteFirst ? [...lites, ...flashes] : [...(chosen ? [chosen] : []), ...flashes, ...lites, ...GEM_MODELS])];
+    const chosen = task && modelPref[task];
+    const chain = [...new Set([...(chosen ? [chosen] : []), ...(liteFirst ? [...lites, ...flashes] : [...flashes, ...lites]), ...GEM_MODELS])];
     const day = usage[ptDay()] || {};
     const open = chain.filter((m) => !day[m]?.full); // bugün dolduğu bilinenleri atla
     return open.length ? open : chain;
   }
 
-  async function gemini(sys, parts, temperature = 0.2, contents = null, json = true, liteFirst = false) {
+  async function gemini(sys, parts, temperature = 0.2, contents = null, json = true, liteFirst = false, task = "") {
     let lastErr = null;
     const full = [];
     lastNote = "";
-    for (const model of await modelChain(liteFirst)) {
+    for (const model of await modelChain(liteFirst, task)) {
       for (let attempt = 0; attempt < 2; attempt++) {
         const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
           method: "POST",
@@ -1033,7 +1089,7 @@ Sadece şu JSON'u döndür:
   const profileLine = () => `Profil: ${profile.sex === "e" ? "Erkek" : "Kadın"}, ${profile.age} yaş, ${profile.height} cm, ${profile.weight} kg. Hiç hareket etmeden günlük yakımı ~${fmt(baseBurn(profile))} kcal.`;
   function askEntry(k, text) {
     const prev = (cal[k]?.entries || []).map((e) => `- ${e.time} · ${e.text} → ${[...e.foods.map((f) => `${f.name} ${f.kcal} kcal`), ...e.acts.map((a) => `${a.name} −${a.kcal} kcal`)].join(", ") || "kalem yok"}`).join("\n");
-    return gemini(SYS, [{ text: `${profileLine()}\nTarih: ${longDate(k)}. Şu an saat: ${hhmmNow()}.\n\nO günün önceki kayıtları:\n${prev || "(henüz yok)"}\n\nYENİ NOT:\n${text}` }], 0.2, null, true, false); // kalori hesabı: en iyi model (önce Flash)
+    return gemini(SYS, [{ text: `${profileLine()}\nTarih: ${longDate(k)}. Şu an saat: ${hhmmNow()}.\n\nO günün önceki kayıtları:\n${prev || "(henüz yok)"}\n\nYENİ NOT:\n${text}` }], 0.2, null, true, false, "entry"); // kalori hesabı: en iyi model (önce Flash)
   }
   const hhmmNow = () => new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
 
@@ -1180,10 +1236,10 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     rerenderChat(kind, true);
     const contents = await chatContents(t.msgs);
     if (kind === "food") {
-      const d = await gemini(sysFor(kind), null, 0.4, contents, true, true); // Ne yesem?: önce Flash-Lite, Flash hakkı kalori hesabına kalsın
+      const d = await gemini(sysFor(kind), null, 0.4, contents, true, true, "food"); // Ne yesem?: önce Flash-Lite, Flash hakkı kalori hesabına kalsın
       t.msgs.push({ r: "m", d: { answer: String(d.answer || ""), options: Array.isArray(d.options) ? d.options : [], tip: String(d.tip || "") }, model: lastModel, ts: Date.now() });
     } else {
-      const x = await gemini(sysFor(kind), null, 0.7, contents, false, true); // Sohbet: önce Flash-Lite
+      const x = await gemini(sysFor(kind), null, 0.7, contents, false, true, "genel"); // Sohbet: önce Flash-Lite
       t.msgs.push({ r: "m", x: String(x || "").trim(), model: lastModel, ts: Date.now() });
     }
     saveThread(t.id);
@@ -1304,6 +1360,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       </div>
       <input type="file" id="chatFile-${kind}" data-chat-file="${kind}" accept="image/*" multiple hidden>
       <div id="chatMsg-${kind}" class="small" style="margin-top:8px">${!gemKey() ? noKeyHint() : ""}</div>
+      ${modelSelectHTML(kind)}
       <div class="usage-line small muted"></div>
     </div>`;
   }
@@ -1599,6 +1656,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         ${r ? `<button class="btn" id="calDel">${icon("trash")} Günün kaydını sil</button>` : ""}
       </div>
       <div id="calMsg" class="small" style="margin-top:8px">${!gemKey() ? noKeyHint() : ""}</div>
+      ${modelSelectHTML("entry")}
       <div class="usage-line small muted"></div>`;
   }
 
@@ -1646,34 +1704,18 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     renderUsage();
   }
 
-  let modelList = null;
+  // Model listesini yenile (seçicilerin seçenekleri için)
   async function fillModels() {
-    const sel = $("#gemModel");
-    if (!sel || !gemKey()) return;
-    try {
-      if (!modelList) {
-        const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": gemKey() } });
-        const j = await r.json();
-        modelList = (j.models || [])
-          .filter((m) => (m.supportedGenerationMethods || []).includes("generateContent") && /^models\/gemini-/.test(m.name) && !/(image|tts|audio|embedding|live|thinking-exp|robotics|computer)/.test(m.name))
-          .map((m) => ({ id: m.name.replace("models/", ""), label: (m.displayName || m.name) + (/pro/i.test(m.name) ? " — ücretsiz katmanda yok" : "") }));
-      }
-      const cur = localStorage.getItem(GEM_MODEL_KEY) || "";
-      const opts = [{ id: "", label: "Otomatik (hızlı Flash, önerilen)" }, ...modelList];
-      if (cur && !modelList.some((m) => m.id === cur)) opts.push({ id: cur, label: cur });
-      sel.innerHTML = opts.map((m) => `<option value="${esc(m.id)}" ${m.id === cur ? "selected" : ""}>${esc(m.label)}${m.id ? ` (${esc(m.id)})` : ""}</option>`).join("");
-      sel.disabled = false;
-      renderUsage();
-    } catch { sel.innerHTML = `<option>Model listesi alınamadı</option>`; }
+    if (!gemKey()) return;
+    await modelIds();
+    renderUsage();
   }
 
   function gemCardHTML() {
     return gemKey() ? `
       <h2>Gemini API anahtarı</h2>
       <p class="small"><span class="good">● Bağlı.</span> Yazdıkların, gönderdiğin görseller ve profil bilgin (yaş, boy, kilo) cevap için Google Gemini'ye gönderilir.</p>
-      <label class="model-pick small muted">Model
-        <select id="gemModel" disabled><option>Yükleniyor…</option></select></label>
-      <p class="muted small" style="margin:6px 0 10px">Otomatik önerilir. Ücretsiz katmanda Pro kapalı (seçersen hep Flash'a düşer); Pro için AI Studio'da faturalandırma açılmalı.</p>
+      <p class="muted small" style="margin:6px 0 10px">Model her bölümün altından ayrı seçilir (Günün kaydı, Ne yesem?, Sohbet, Gemini ile değiştir); yanında bugünkü kullanım ve limit yazar. Ücretsiz katmanda Pro kapalı.</p>
       <h3 class="cal-h">Kota ve kullanım</h3>
       <div id="usageBox"></div>
       <p class="muted small" style="margin:8px 0 0">Ücretsiz katman (AI Studio'ya göre): her Flash sürümü günde <b>20</b>, Flash-Lite 3.x günde <b>500</b> istek; dakikada 5 (Lite 15). Kalori hesabı (günün kaydı) önce Flash'ları sırayla kullanır (her sürümün ayrı 20 hakkı var), sonra Flash-Lite'a geçer. Ne yesem? ve Sohbet doğrudan Flash-Lite ile cevaplanır, Flash hakkın kalori hesabına kalır. Hepsi doluysa mesajın kayıtlı kalır, kota yenilenince yeniden gönderebilirsin.</p>
@@ -1892,10 +1934,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     }
   });
   $("#view-settings").addEventListener("change", (ev) => {
-    if (ev.target.id === "gemModel") {
-      if (ev.target.value) localStorage.setItem(GEM_MODEL_KEY, ev.target.value); else localStorage.removeItem(GEM_MODEL_KEY);
-      shareSetting("model");
-    }
+
   });
 
   // "Ayarlar'a git" bağlantıları
@@ -1948,7 +1987,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   showView("plan");
   renderAll();
   loadRemote();
-  syncLoad().then(processQueue);
+  syncLoad().then(() => { processQueue(); fillModels(); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { loadRemote(); resync(); } });
   window.addEventListener("focus", resync);
 })();
