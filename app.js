@@ -1406,10 +1406,26 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   const longDate = (k) => new Date(k + "T12:00:00").toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long" });
   const shiftDay = (k, n) => { const d = new Date(k + "T12:00:00"); d.setDate(d.getDate() + n); return iso(d); };
 
-  function resultHTML(r) {
+  // Günlük kayıtta tıklanan gün: seçili günü değiştirmeden sadece alttaki kartı değiştirir
+  let previewDay = null;
+  const previewKey = () => previewDay || calDate;
+  function previewHTML() {
+    const k = previewKey();
+    const r = cal[k];
+    return r ? resultHTML(r, k) : `<div class="card cal-result"><div class="cal-result-day">${esc(longDate(k))}</div><p class="muted small" style="margin:6px 0 0">Bu gün için kayıt yok.</p></div>`;
+  }
+  function showPreview(k) {
+    previewDay = k === calDate ? null : k;
+    const h = $("#histCard");
+    if (h) h.outerHTML = historyHTML();
+    const box = $("#calResult");
+    if (box) { box.innerHTML = previewHTML(); box.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+  }
+  function resultHTML(r, k) {
     const def = r.deficit;
     const cls = def >= 0 ? "good" : "bad";
     return `<div class="card cal-result">
+      ${k ? `<div class="cal-result-day">${esc(longDate(k))}${k !== calDate ? ` <button class="linkbtn" data-preview-close>× kapat</button>` : ""}</div>` : ""}
       <div class="cal-big ${cls}"><span>${def >= 0 ? "Kalori açığı" : "Kalori fazlası"}</span><b>${fmt(Math.abs(def))}</b><small>kcal</small></div>
       <div class="cal-sum">
         <div><span>Alınan</span><b>${fmt(r.intake)}</b></div>
@@ -1430,7 +1446,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const chatDays = [...new Set(Object.values(threads).flatMap((t) => t.msgs).filter((m) => m.r === "u").map(msgDay))];
     const keys = [...new Set([...Object.keys(cal), ...chatDays])].sort().reverse();
     const calKeys = keys.filter((k) => cal[k]);
-    if (!keys.length) return `<div class="card"><h2>Günlük kayıt</h2><p class="muted small">Günün kaydına bir şey eklediğin ve sohbet ettiğin her gün burada tarihiyle birikir: hangi gün kaç kalori açıkla bitti, o gün neler konuştun.</p></div>`;
+    if (!keys.length) return `<div class="card" id="histCard"><h2>Günlük kayıt</h2><p class="muted small">Günün kaydına bir şey eklediğin ve sohbet ettiğin her gün burada tarihiyle birikir: hangi gün kaç kalori açıkla bitti, o gün neler konuştun.</p></div>`;
     const sum = (ks) => ks.reduce((s, k) => s + cal[k].deficit, 0);
     const kg = (x) => (Math.abs(x) / 7700).toLocaleString("tr-TR", { maximumFractionDigits: 2 });
     const totLine = (label, ks) => {
@@ -1446,7 +1462,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       const r = cal[k];
       const d = new Date(k + "T12:00:00");
       const h = r ? Math.max(4, Math.round((Math.abs(r.deficit) / max) * 100)) : 0;
-      return `<button class="bar ${k === calDate ? "active" : ""}" data-cal-day="${k}" title="${esc(dayLabel(k))}${r ? ": " + (r.deficit >= 0 ? "−" : "+") + fmt(Math.abs(r.deficit)) + " kcal" : ""}">
+      return `<button class="bar ${k === previewKey() ? "active" : ""}" data-cal-day="${k}" title="${esc(dayLabel(k))}${r ? ": " + (r.deficit >= 0 ? "−" : "+") + fmt(Math.abs(r.deficit)) + " kcal" : ""}">
         <span class="bar-up">${r && r.deficit >= 0 ? `<i style="height:${h}%"></i>` : ""}</span>
         <span class="bar-down">${r && r.deficit < 0 ? `<i style="height:${Math.min(100, h * 3)}%"></i>` : ""}</span>
         <small>${r ? "" : "·"}${d.getDate()}</small>
@@ -1459,13 +1475,13 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       const mon = new Date(k + "T12:00:00").toLocaleDateString("tr-TR", { month: "long", year: "numeric" });
       const head = mon !== lastMonth ? `<div class="cal-month">${esc(mon)}</div>` : "";
       lastMonth = mon;
-      return `${head}<button class="cal-hist ${k === calDate ? "active" : ""}" data-cal-day="${k}">
+      return `${head}<button class="cal-hist ${k === previewKey() ? "active" : ""}" data-cal-day="${k}">
         <span>${esc(longDate(k))}</span>
         <span class="muted small">${r ? `${fmt(r.intake)} alınan · ${fmt(r.burn)} yakılan` : "gün sonu kaydı yok"}${n ? ` · ${n} sohbet mesajı` : ""}</span>
         ${r ? `<b class="${r.deficit >= 0 ? "good" : "bad"}">${r.deficit >= 0 ? "−" : "+"}${fmt(Math.abs(r.deficit))}<small>${r.deficit >= 0 ? "açık" : "fazla"}</small></b>` : `<b class="muted">–</b>`}
       </button>`;
     }).join("");
-    return `<div class="card">
+    return `<div class="card" id="histCard">
       <h2>Günlük kayıt</h2>
       <div class="cal-tot">
         ${totLine("Son 7 gün", calKeys.filter((k) => k >= ago(6)))}
@@ -1590,8 +1606,8 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       <div id="syncNote" class="sync-note small"></div>
       ${chatCardHTML("food")}
       <div class="card" id="dayCard">${dayCardHTML()}</div>
-      <div id="calResult">${day ? resultHTML(day) : ""}</div>
-      ${historyHTML()}` : ""}`;
+      ${historyHTML()}
+      <div id="calResult">${previewHTML()}</div>` : ""}`;
     renderSync();
     renderUsage();
   }
@@ -1661,7 +1677,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     if (t.dataset.dayShift) {
       const nk = shiftDay(calDate, +t.dataset.dayShift);
       if (nk > iso(today)) return;
-      calDate = nk; renderCal();
+      calDate = nk; previewDay = null; renderCal();
       return;
     }
     if (t.id === "calGo") {
@@ -1712,13 +1728,14 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       return;
     }
-    if (t.dataset.calDay) { calDate = t.dataset.calDay; renderCal(); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+    if (t.dataset.calDay) { showPreview(t.dataset.calDay); return; }
+    if (t.dataset.previewClose != null) { showPreview(calDate); return; }
   });
   $("#view-cal").addEventListener("keydown", (ev) => {
     if (ev.target.id === "calText" && ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); $("#calGo")?.click(); }
   });
   $("#view-cal").addEventListener("change", async (ev) => {
-    if (ev.target.id === "calDate" && ev.target.value) { calDate = ev.target.value > iso(today) ? iso(today) : ev.target.value; renderCal(); }
+    if (ev.target.id === "calDate" && ev.target.value) { calDate = ev.target.value > iso(today) ? iso(today) : ev.target.value; previewDay = null; renderCal(); }
   });
 
 

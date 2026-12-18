@@ -546,3 +546,5 @@ span.muted .linkbtn { display: inline; padding: 0; font-size: inherit; }
 .body-legend i { width: 10px; height: 10px; border-radius: 3px; flex: none; transform: translateY(1px); }
 .lg-p { background: var(--accent); }
 .lg-s { background: rgba(200, 245, 74, .42); }
+.cal-result-day { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 10px; }
+.cal-result-day .linkbtn { text-transform: none; letter-spacing: 0; }
