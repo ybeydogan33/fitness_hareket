@@ -610,3 +610,8 @@ span.muted .linkbtn { display: inline; padding: 0; font-size: inherit; }
 .manual-edit[open] > summary::before { content: "▾ "; }
 .manual-edit[open] > summary { margin-bottom: 12px; color: var(--text); }
 .ai-actions .save-btn { flex: 1; }
+
+/* Düzenle sohbeti: uygulama çubuğu */
+.apply-bar { display: grid; gap: 10px; border-color: rgba(200, 245, 74, .3); background: var(--accent-soft); font-size: 14px; }
+.apply-bar .btn-row .btn { flex: 1; height: 46px; }
+.applied-tag { margin-top: 8px; padding: 6px 10px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600; }

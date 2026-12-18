@@ -522,11 +522,32 @@ Sadece şu JSON'u döndür:
       ${modelSelectHTML("edit")}
       <div class="usage-line small muted"></div>`;
   }
+  // Gemini'nin önerdiği program önizlemeye konur; Kaydet / Geri al ile karar verilir
+  function applyProposal(text, targets) {
+    const ta = $("#progText");
+    if (!ta) return;
+    if (aiUndo == null) aiUndo = ta.value;
+    ta.value = text.trim() + "\n";
+    for (const [en, tg] of Object.entries(targets || {})) if (tg && tg.m && tg.f) draftTargets[lc(en.trim())] = { m: String(tg.m), f: String(tg.f), w: String(tg.w || "") };
+    pickFor = null;
+    renderPreview();
+    renderApplyBar();
+  }
+  function renderApplyBar(note) {
+    const bar = $("#applyBar");
+    if (!bar) return;
+    bar.innerHTML = aiUndo != null
+      ? `<div class="card apply-bar"><span>Önerilen değişiklik önizlemede, henüz kaydedilmedi.</span>
+          <div class="btn-row"><button class="btn primary" id="aiSave">Kaydet</button><button class="btn" id="aiUndo">Geri al</button></div>
+          <div id="aiMsg" class="small"></div></div>`
+      : note ? `<div class="card apply-bar"><div id="aiMsg" class="small ${note.cls || ""}">${esc(note.text)}</div></div>` : "";
+  }
   function renderEdit() {
     const sec = $("#view-edit");
     if (!$("#progText")) {
       sec.innerHTML = `
-        <div class="card" id="aiCard">${aiCardHTML()}</div>
+        <div id="editChatWrap">${chatCardHTML("edit")}</div>
+        <div id="applyBar"></div>
         <div id="progPrev"></div>
         <details class="card manual-edit">
           <summary>Elle düzenle</summary>
@@ -654,20 +675,15 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
     }
     if (t.id === "aiUndo") {
       if (aiUndo != null) { $("#progText").value = aiUndo; aiUndo = null; }
-      const txt = $("#aiEdit")?.value || "";
-      $("#aiCard").innerHTML = aiCardHTML(txt);
       renderPreview();
-      $("#aiMsg").textContent = "Geri alındı.";
+      renderApplyBar({ text: "Geri alındı, program eski haline döndü." });
       return;
     }
     if (t.id === "progPreview") { pickFor = null; renderPreview(); msg(""); return; }
     if (t.id === "aiSave" || t.id === "aiSave2") {
       aiUndo = null;
-      const txt = $("#aiEdit")?.value || "";
+      renderApplyBar({ text: "Kaydediliyor…" });
       $("#progSave").click();
-      const m = $("#aiMsg")?.textContent, c = $("#aiMsg")?.className;
-      $("#aiCard").innerHTML = aiCardHTML(txt);
-      if (m) { $("#aiMsg").className = c; $("#aiMsg").textContent = m; }
       return;
     }
     if (t.id === "progSave") {
@@ -1124,15 +1140,16 @@ Sadece şu JSON'u döndür:
   const KINDS = {
     food: { title: "Ne yesem?", mode: "ask" },
     genel: { title: "Sohbet", mode: "genel" },
+    edit: { title: "Gemini ile değiştir", mode: "edit" },
   };
   const MEMORY = 40; // Gemini'ye giden son mesaj sayısı
   const MEALS = ["Kahvaltı", "Öğle", "Akşam", "Ara öğün"];
   const mealNow = () => { const h = new Date().getHours(); return h < 11 ? "Kahvaltı" : h < 16 ? "Öğle" : h < 22 ? "Akşam" : "Ara öğün"; };
   let askMeal = mealNow();
-  const pend = { food: [], genel: [] };       // eklenmiş, henüz gönderilmemiş görseller: [{ mime, data, url }]
-  const busy = { food: false, genel: false };
-  const showAll = { food: false, genel: false };
-  const histOpen = { food: false, genel: false };
+  const pend = { food: [], genel: [], edit: [] };       // eklenmiş, henüz gönderilmemiş görseller: [{ mime, data, url }]
+  const busy = { food: false, genel: false, edit: false };
+  const showAll = { food: false, genel: false, edit: false };
+  const histOpen = { food: false, genel: false, edit: false };
   let active = readJSON(ACTIVE_KEY) || {};
 
   const saveActive = () => { localStorage.setItem(ACTIVE_KEY, JSON.stringify(active)); shareSetting("active"); };
@@ -1194,7 +1211,33 @@ Sadece şu JSON'u döndür:
     return out.join("\n");
   }
   const todayWorkout = () => { if (weekOffset !== 0) return ""; const w = weekPlan()[todayIdx]; return w.rest ? "off günü (dinlenme)" : w.title; };
+  const SYS_EDIT = `Sen kullanıcının kişisel antrenman koçusun ve antrenman programını onunla konuşarak düzenliyorsun. Türkçe, samimi ve net konuş. Kullanıcının dizi sakat: dizi zorlayan hareketleri (squat, lunge, leg press, zıplama, koşu vb.) önerme; dize dost alternatifler ver.
+Davranış:
+- Kullanıcı soru sorar, fikir ya da görüş isterse ("şöyle yapsam mantıklı mı?", "push pull mu yapsam?"): dürüst görüşünü söyle, artısını eksisini kısaca anlat, gerekiyorsa daha iyi bir öneri sun (gün gün hangi hareketler, set x tekrar). Bu durumda programı DEĞİŞTİRME: "program" alanı null olsun. Cevabın sonunda "Bunu uygulayayım mı?" diye sor.
+- Kullanıcı açıkça uygulamanı isterse ("tamam yap", "uygula", "olur bunu yapalım", "değiştir") ya da doğrudan net bir değişiklik talimatı verirse ("Salı dips yerine X koy"): konuşulan değişikliği uygula ve programın TAMAMINI yeni haliyle "program" alanına yaz.
+Program şablonu (program yazarken birebir uy):
+- İlk satırlar: "SABAH: ...", "AKŞAM: ...", "SONRA: ...", "OFF: Gün". Kullanıcı istemedikçe koru.
+- Gün satırı: "# Pazartesi, Perşembe: Başlık". Gün adları Türkçe tam (Pazartesi, Salı, Çarşamba, Perşembe, Cuma, Cumartesi, Pazar); bir gün bir kere geçer. Yazılmayan günler off sayılır.
+- Hareket satırı: "Türkçe ad | English name | 4x10–12 | Kısa, sade Türkçe açıklama". Set x tekrar örnekleri: 3x12, 4x10–12, 3x30–45 sn.
+- İngilizce ad mümkünse aşağıdaki görseli olan hareket adlarından biri olsun.
+- Kullanıcının istemediği hiçbir şeyi değiştirme.
+- Yeni eklediğin her hareket için targets içine çalışan bölgeyi ve nerede yanma hissetmesi gerektiğini yaz.
+reply: kullanıcıya cevabın (gerekirse "- " maddeler ve **kalın** kullan; başlık kullanma). Program uyguladıysan reply'de kısaca ne değiştiğini söyle.
+Sadece şu JSON'u döndür:
+{"reply":"...","program":null,"targets":{"english name küçük harf":{"m":"Çalışan bölge","f":"Nerede yanmalı","w":"Başka yerde hissederse"}}}`;
+
   function sysFor(kind) {
+    if (kind === "edit") {
+      const names = EX_INDEX.map((e) => e[1]).join("; ");
+      return `${SYS_EDIT}
+
+Kullanıcı: ${profileOk() ? profileLine() : "(profil girilmemiş)"} Kilo veriyor.
+Şu anki program (önizlemedeki hali):
+${$("#progText")?.value || stored.text}
+
+Görseli olan İngilizce hareket adları:
+${names}`;
+    }
     const k = iso(today);
     const b = budgetInfo(k);
     const r = cal[k];
@@ -1264,6 +1307,15 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     if (kind === "food") {
       const d = await gemini(sysFor(kind), null, 0.4, contents, true, true, "food"); // Ne yesem?: önce Flash-Lite, Flash hakkı kalori hesabına kalsın
       t.msgs.push({ r: "m", d: { answer: String(d.answer || ""), options: Array.isArray(d.options) ? d.options : [], tip: String(d.tip || "") }, model: lastModel, ts: Date.now() });
+    } else if (kind === "edit") {
+      const r = await gemini(sysFor(kind), null, 0.4, contents, true, false, "edit");
+      const m = { r: "m", x: String(r.reply || "").trim(), model: lastModel, ts: Date.now() };
+      if (r.program && String(r.program).trim()) {
+        const res = parseProgram(String(r.program));
+        if (res.errors.length) m.x += "\n\n(Önerdiğim program şablona uymadı, uygulanmadı. Tekrar \"uygula\" yazabilirsin.)";
+        else { applyProposal(String(r.program), r.targets); m.applied = 1; }
+      }
+      t.msgs.push(m);
     } else {
       const x = await gemini(sysFor(kind), null, 0.7, contents, false, true, "genel"); // Sohbet: önce Flash-Lite
       t.msgs.push({ r: "m", x: String(x || "").trim(), model: lastModel, ts: Date.now() });
@@ -1334,7 +1386,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
             ${m.imgs?.length ? `<div class="msg-imgs">${m.imgs.map((x) => `<img src="${esc(imgURL(x))}" alt="" loading="lazy" data-zoom-img="${esc(imgURL(x))}">`).join("")}</div>` : ""}
             ${m.t ? `<div>${esc(m.t)}</div>` : ""}
             <span class="msg-time">${m.meal ? esc(m.meal) + " · " : ""}${hhmm(m.ts)}</span></div></div>`
-        : `<div class="msg ai">${m.d ? askResultHTML(m.d) : `<div class="ai-text">${textHTML(m.x || "")}</div>`}<span class="msg-time">${hhmm(m.ts)}${m.model ? " · " + esc(shortModel(m.model)) : ""}</span></div>`;
+        : `<div class="msg ai">${m.d ? askResultHTML(m.d) : `<div class="ai-text">${textHTML(m.x || "")}${m.applied ? `<div class="applied-tag">✓ Programa uygulandı · aşağıda kontrol et, Kaydet'e bas</div>` : ""}</div>`}<span class="msg-time">${hhmm(m.ts)}${m.model ? " · " + esc(shortModel(m.model)) : ""}</span></div>`;
     }
     if (busy[kind]) html += `<div class="msg ai"><p class="cal-note typing">${icon("sparkle")} Gemini düşünüyor…</p></div>`;
     return html;
@@ -1372,7 +1424,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       <div class="chat" id="chatBox-${kind}">${chatHTML(kind)}</div>
       <textarea id="chatText-${kind}" class="chat-input" rows="3" enterkeyhint="send" placeholder="${kind === "food"
         ? "Ne yemelisin? Örn: köfte mi lahmacun mu?"
-        : "Örn: Bugün dizim ağrıyor, antrenman yapmalı mıyım?"}"></textarea>
+        : kind === "edit" ? "Örn: Push / pull / karın yapsam mantıklı mı? Dizim sakat." : "Örn: Bugün dizim ağrıyor, antrenman yapmalı mıyım?"}"></textarea>
       ${pend[kind].length ? `<div class="ask-imgs">${pend[kind].map((im, i) => `<div><img src="${im.url}" alt=""><button data-rm-img="${kind}:${i}" aria-label="Kaldır">${icon("x")}</button></div>`).join("")}</div>` : ""}
       <div class="edit-actions">
         <button class="btn primary" data-chat-send="${kind}" ${gemKey() && !busy[kind] ? "" : "disabled"}>${icon("sparkle")} Gönder</button>
@@ -1971,7 +2023,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   // ---------- Taslaklar: yazılıp gönderilmemiş metinler sekme değişince kaybolmasın ----------
   const DRAFT_KEY = "fitness-drafts";
   let drafts = readJSON(DRAFT_KEY) || {};
-  const DRAFT_IDS = ["calText", "chatText-food", "chatText-genel", "aiEdit"];
+  const DRAFT_IDS = ["calText", "chatText-food", "chatText-genel", "chatText-edit"];
   // Yazdıkça kutu uzasın (ekranın yarısına kadar)
   function autoGrow(el) {
     if (!el || el.tagName !== "TEXTAREA" || !(el.classList.contains("chat-input") || el.id === "aiEdit")) return;
