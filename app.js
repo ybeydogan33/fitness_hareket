@@ -953,11 +953,40 @@ Sadece şu JSON'u döndür:
   let lastNote = ""; // yedek modele geçildiyse kullanıcıya gösterilecek not
   let lastModel = "";
 
-  async function gemini(sys, parts, temperature = 0.2, contents = null, json = true) {
+  // Mevcut modeller (günde bir kere Google'dan) ve deneme sırası
+  const MODELS_CACHE = "fitness-gem-models";
+  async function modelIds() {
+    const c = readJSON(MODELS_CACHE);
+    if (c && c.day === ptDay() && Array.isArray(c.ids) && c.ids.length) return c.ids;
+    try {
+      const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": gemKey() } });
+      if (!r.ok) return [];
+      const j = await r.json();
+      const ids = (j.models || []).filter((m) => (m.supportedGenerationMethods || []).includes("generateContent")).map((m) => m.name.replace("models/", ""));
+      localStorage.setItem(MODELS_CACHE, JSON.stringify({ day: ptDay(), ids }));
+      return ids;
+    } catch { return []; }
+  }
+  const verOf = (id) => parseFloat((id.match(/gemini-(\d+(?:\.\d+)?)-/) || [])[1] || 0);
+  // Flash'ların her sürümünün ayrı günlük kotası var: önce Flash'lar (yeniden eskiye), sonra Flash-Lite'lar.
+  // liteFirst: basit işler (günün kaydı) önce Flash-Lite ile, Flash kotası sohbete kalsın.
+  async function modelChain(liteFirst) {
+    const ids = await modelIds();
+    const pick = (re) => ids.filter((i) => re.test(i)).sort((a, b) => verOf(b) - verOf(a));
+    const flashes = ["gemini-flash-latest", ...pick(/^gemini-\d+(\.\d+)?-flash$/)];
+    const lites = ["gemini-flash-lite-latest", ...pick(/^gemini-\d+(\.\d+)?-flash-lite$/)];
+    const chosen = localStorage.getItem(GEM_MODEL_KEY);
+    const chain = [...new Set(liteFirst ? [...lites, ...flashes] : [...(chosen ? [chosen] : []), ...flashes, ...lites, ...GEM_MODELS])];
+    const day = usage[ptDay()] || {};
+    const open = chain.filter((m) => !day[m]?.full); // bugün dolduğu bilinenleri atla
+    return open.length ? open : chain;
+  }
+
+  async function gemini(sys, parts, temperature = 0.2, contents = null, json = true, liteFirst = false) {
     let lastErr = null;
     const full = [];
     lastNote = "";
-    for (const model of gemModels()) {
+    for (const model of await modelChain(liteFirst)) {
       for (let attempt = 0; attempt < 2; attempt++) {
         const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
           method: "POST",
@@ -1004,7 +1033,7 @@ Sadece şu JSON'u döndür:
   const profileLine = () => `Profil: ${profile.sex === "e" ? "Erkek" : "Kadın"}, ${profile.age} yaş, ${profile.height} cm, ${profile.weight} kg. Hiç hareket etmeden günlük yakımı ~${fmt(baseBurn(profile))} kcal.`;
   function askEntry(k, text) {
     const prev = (cal[k]?.entries || []).map((e) => `- ${e.time} · ${e.text} → ${[...e.foods.map((f) => `${f.name} ${f.kcal} kcal`), ...e.acts.map((a) => `${a.name} −${a.kcal} kcal`)].join(", ") || "kalem yok"}`).join("\n");
-    return gemini(SYS, [{ text: `${profileLine()}\nTarih: ${longDate(k)}. Şu an saat: ${hhmmNow()}.\n\nO günün önceki kayıtları:\n${prev || "(henüz yok)"}\n\nYENİ NOT:\n${text}` }]);
+    return gemini(SYS, [{ text: `${profileLine()}\nTarih: ${longDate(k)}. Şu an saat: ${hhmmNow()}.\n\nO günün önceki kayıtları:\n${prev || "(henüz yok)"}\n\nYENİ NOT:\n${text}` }], 0.2, null, true, true);
   }
   const hhmmNow = () => new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
 
@@ -1627,7 +1656,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         const j = await r.json();
         modelList = (j.models || [])
           .filter((m) => (m.supportedGenerationMethods || []).includes("generateContent") && /^models\/gemini-/.test(m.name) && !/(image|tts|audio|embedding|live|thinking-exp|robotics|computer)/.test(m.name))
-          .map((m) => ({ id: m.name.replace("models/", ""), label: m.displayName || m.name }));
+          .map((m) => ({ id: m.name.replace("models/", ""), label: (m.displayName || m.name) + (/pro/i.test(m.name) ? " — ücretsiz katmanda yok" : "") }));
       }
       const cur = localStorage.getItem(GEM_MODEL_KEY) || "";
       const opts = [{ id: "", label: "Otomatik (hızlı Flash, önerilen)" }, ...modelList];
@@ -1644,10 +1673,10 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       <p class="small"><span class="good">● Bağlı.</span> Yazdıkların, gönderdiğin görseller ve profil bilgin (yaş, boy, kilo) cevap için Google Gemini'ye gönderilir.</p>
       <label class="model-pick small muted">Model
         <select id="gemModel" disabled><option>Yükleniyor…</option></select></label>
-      <p class="muted small" style="margin:6px 0 10px">Flash hızlı ve ücretsiz kotası geniş. Pro daha dikkatli düşünür (özellikle fotoğraflarda) ama daha yavaş ve ücretsiz kotası düşük; Google AI Pro kredin varsa onu seçebilirsin.</p>
+      <p class="muted small" style="margin:6px 0 10px">Otomatik önerilir. Ücretsiz katmanda Pro kapalı (seçersen hep Flash'a düşer); Pro için AI Studio'da faturalandırma açılmalı.</p>
       <h3 class="cal-h">Kota ve kullanım</h3>
       <div id="usageBox"></div>
-      <p class="muted small" style="margin:8px 0 0">Kota dolarsa site sırayla yedek modelleri dener (Flash → Flash-Lite). Hepsi doluysa mesajın kaydedilmiş kalır, kota yenilenince yeniden gönderebilirsin.</p>
+      <p class="muted small" style="margin:8px 0 0">Ücretsiz katman (AI Studio'ya göre): her Flash sürümü günde <b>20</b>, Flash-Lite 3.x günde <b>500</b> istek; dakikada 5 (Lite 15). Sohbet ve Ne yesem? önce Flash'ları sırayla kullanır (her sürümün ayrı 20 hakkı var), sonra Flash-Lite'a geçer. Günün kaydı notları doğrudan Flash-Lite ile hesaplanır, Flash hakkın sohbete kalır. Hepsi doluysa mesajın kayıtlı kalır, kota yenilenince yeniden gönderebilirsin.</p>
       <button class="btn" id="gemOff" style="margin-top:12px">Anahtarı kaldır (tüm cihazlardan)</button>` : `
       <h2>Gemini API anahtarı (ücretsiz)</h2>
       <p class="muted small">Ne yesem?, Sohbet, gün sonu hesabı ve Gemini ile değiştir bununla çalışır.</p>
