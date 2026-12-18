@@ -532,7 +532,7 @@ Sadece şu JSON'u döndür:
   }
   function aiCardHTML(txt = "") {
     return `<h2>${icon("sparkle")} Gemini ile değiştir</h2>
-      <textarea id="aiEdit" rows="3" placeholder="Ne değişsin? Örn: Salı dips yerine başka bir arka kol hareketi koy.">${esc(txt)}</textarea>
+      <textarea id="aiEdit" rows="1" placeholder="Ne değişsin? Örn: Salı dips yerine başka bir arka kol hareketi koy.">${esc(txt)}</textarea>
       <div class="btn-row ai-actions">
         <button class="btn primary" id="aiGo">${icon("sparkle")} Değiştir</button>
         ${aiUndo != null ? `<button class="btn primary save-btn" id="aiSave">Kaydet</button><button class="btn" id="aiUndo">Geri al</button>` : ""}
@@ -1461,7 +1461,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       </div>
       ${histOpen[kind] ? `<div class="thread-list">${histHTML(kind)}</div>` : ""}
       <div class="chat" id="chatBox-${kind}">${chatHTML(kind)}</div>
-      <textarea id="chatText-${kind}" class="chat-input" rows="3" enterkeyhint="send" placeholder="${kind === "food"
+      <textarea id="chatText-${kind}" class="chat-input" rows="1" enterkeyhint="send" placeholder="${kind === "food"
         ? "Ne yemelisin? Örn: köfte mi lahmacun mu?"
         : kind === "edit" ? "Örn: Push / pull / karın yapsam mantıklı mı? Dizim sakat." : "Örn: Bugün dizim ağrıyor, antrenman yapmalı mıyım?"}"></textarea>
       ${pend[kind].length ? `<div class="ask-imgs">${pend[kind].map((im, i) => `<div><img src="${im.url}" alt=""><button data-rm-img="${kind}:${i}" aria-label="Kaldır">${icon("x")}</button></div>`).join("")}</div>` : ""}
@@ -1540,7 +1540,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       const text = $("#chatText-" + kind).value.trim();
       if (!text && !pend[kind].length) { chatMsg(kind, "Bir şey yaz ya da fotoğraf ekle.", "bad"); return; }
       busy[kind] = true;
-      $("#chatText-" + kind).value = "";
+      $("#chatText-" + kind).value = ""; autoGrow($("#chatText-" + kind));
       clearDraft("chatText-" + kind);
       rerenderChat(kind, true);
       try {
@@ -1767,7 +1767,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     if (editingEntry === e.id) {
       return `<div class="entry editing"><span class="entry-time">${esc(e.time)}</span>
         <div class="entry-body">
-          <textarea id="editEntryText" class="chat-input edit-entry" rows="2">${esc(e.text)}</textarea>
+          <textarea id="editEntryText" class="chat-input edit-entry" rows="1">${esc(e.text)}</textarea>
           <div class="btn-row" style="margin-top:8px"><button class="btn primary" data-entry-save="${esc(e.id)}">Güncelle</button><button class="btn" data-entry-cancel>Vazgeç</button></div>
         </div><div class="entry-side"></div></div>`;
     }
@@ -1797,7 +1797,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         <span>Alınan <b>${fmt(r.intake)}</b></span><span>Yakılan <b>${fmt(r.burn)}</b></span>
         <span>${r.deficit >= 0 ? "Açık" : "Fazla"} <b class="${r.deficit >= 0 ? "good" : "bad"}">${fmt(Math.abs(r.deficit))}</b></span>
       </div>` : ""}
-      <textarea id="calText" class="chat-input" rows="2" placeholder="${isToday ? "Örn: 10:00 2 yumurta, 1 dilim peynir, çay" : "Örn: Öğlen tavuk döner dürüm ve ayran"}"></textarea>
+      <textarea id="calText" class="chat-input" rows="1" placeholder="${isToday ? "Örn: 10:00 2 yumurta, 1 dilim peynir, çay" : "Örn: Öğlen tavuk döner dürüm ve ayran"}"></textarea>
       <div class="edit-actions">
         <button class="btn primary" id="calGo" ${gemKey() ? "" : "disabled"}>${icon("sparkle")} Ekle</button>
         ${r ? `<button class="btn" id="calDel">${icon("trash")} Günün kaydını sil</button>` : ""}
@@ -2156,11 +2156,19 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   let drafts = readJSON(DRAFT_KEY) || {};
   const DRAFT_IDS = ["calText", "chatText-food", "chatText-genel", "chatText-edit"];
   // Yazdıkça kutu uzasın (ekranın yarısına kadar)
+  // Yazma kutuları boşken tek satır; yazı alt satıra geçtikçe uzar (en fazla ekranın yarısı, sonra kaydırılır)
   function autoGrow(el) {
     if (!el || el.tagName !== "TEXTAREA" || !(el.classList.contains("chat-input") || el.id === "aiEdit")) return;
     el.style.height = "auto";
-    el.style.height = Math.min(el.scrollHeight + 2, Math.round(window.innerHeight * 0.5)) + "px";
+    const max = Math.round(window.innerHeight * 0.5);
+    const h = el.value ? el.scrollHeight + 2 : 0;
+    el.style.height = h ? Math.min(Math.max(h, 48), max) + "px" : "";
+    el.style.overflowY = h > max ? "auto" : "hidden";
   }
+  // Dolu açılan kutular (ör. kaydı düzenle) da yazının boyunda açılsın
+  new MutationObserver(() => {
+    document.querySelectorAll("textarea.chat-input, #aiEdit").forEach((el) => { if (el.value && !el.style.height) autoGrow(el); });
+  }).observe(document.body, { childList: true, subtree: true });
   document.addEventListener("input", (ev) => autoGrow(ev.target));
   document.addEventListener("input", (ev) => {
     if (!DRAFT_IDS.includes(ev.target.id)) return;
