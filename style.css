@@ -615,3 +615,6 @@ span.muted .linkbtn { display: inline; padding: 0; font-size: inherit; }
 .apply-bar { display: grid; gap: 10px; border-color: rgba(200, 245, 74, .3); background: var(--accent-soft); font-size: 14px; }
 .apply-bar .btn-row .btn { flex: 1; height: 46px; }
 .applied-tag { margin-top: 8px; padding: 6px 10px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600; }
+.entry-body[data-entry-toggle] { cursor: pointer; }
+.entry.open { background: var(--surface-2); border-radius: 10px; }
+.day-nav { margin-top: 4px; }

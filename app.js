@@ -1704,18 +1704,20 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         <button class="icon-btn" data-pend-del="${esc(x.id)}" aria-label="Vazgeç">${icon("x")}</button></div>
     </div>`;
   }
+  const openEntries = new Set(); // detayı açılan kayıtlar
   function entryHTML(e) {
     const inK = e.foods.reduce((s, f) => s + f.kcal, 0), outK = e.acts.reduce((s, a) => s + a.kcal, 0);
     const items = [...e.foods.map((f) => `${esc(f.name)} <b>+${fmt(f.kcal)}</b>`), ...e.acts.map((a) => `${esc(a.name)} <b class="good">−${fmt(a.kcal)}</b>`)];
-    return `<div class="entry">
+    const open = openEntries.has(e.id);
+    return `<div class="entry ${open ? "open" : ""}">
       <span class="entry-time">${esc(e.time)}</span>
-      <div class="entry-body">
+      <div class="entry-body" data-entry-toggle="${esc(e.id)}" role="button" aria-expanded="${open}">
         <div>${esc(e.text)}</div>
-        ${items.length ? `<div class="entry-items">${items.join(" · ")}</div>` : ""}
-        ${e.note ? `<div class="entry-note">${esc(e.note)}</div>` : ""}
+        ${open ? `${items.length ? `<div class="entry-items">${items.join(" · ")}</div>` : ""}
+          ${inK || outK ? `<div class="entry-items">Toplam: ${inK ? `<b>+${fmt(inK)}</b> alınan` : ""}${inK && outK ? " · " : ""}${outK ? `<b class="good">−${fmt(outK)}</b> yakılan` : ""}</div>` : ""}
+          ${e.note ? `<div class="entry-note">${esc(e.note)}</div>` : ""}` : ""}
       </div>
-      <div class="entry-side">${inK ? `<span>+${fmt(inK)}</span>` : ""}${outK ? `<span class="good">−${fmt(outK)}</span>` : ""}
-        <button class="icon-btn" data-entry-del="${esc(e.id)}" aria-label="Kaydı sil">${icon("x")}</button></div>
+      <div class="entry-side"><button class="icon-btn" data-entry-del="${esc(e.id)}" aria-label="Kaydı sil">${icon("x")}</button></div>
     </div>`;
   }
   function dayCardHTML() {
@@ -1745,6 +1747,18 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const isToday = calDate === iso(today);
     const _ph = "Örn: 11.000 adım attım. Sabah 25 dk eğimli yürüyüş (15 eğim 5 hız), akşam göğüs antrenmanı 50 dk + 15 dk yürüyüş.\nKahvaltı: 3 yumurta, 2 dilim peynir, 5 zeytin, 1 dilim ekmek.\nÖğle: tavuk döner dürüm, ayran.\nAkşam: 1 tabak kuru fasulye, yarım tabak pilav, salata.\nAra: 1 muz, 1 avuç fındık, 2 çay şekersiz.";
     sec.innerHTML = `
+      ${profileOk() ? `
+      ${historyHTML()}
+      <div id="calResult">${previewHTML()}</div>
+      <div class="day-nav">
+        <button class="icon-btn" data-day-shift="-1" aria-label="Önceki gün">${icon("left")}</button>
+        <label class="day-nav-mid"><b>${esc(dayLabel(calDate))}</b><span class="muted small">${esc(longDate(calDate))}</span>
+          <input type="date" id="calDate" value="${calDate}" max="${iso(today)}"></label>
+        <button class="icon-btn" data-day-shift="1" aria-label="Sonraki gün" ${isToday ? "disabled" : ""}>${icon("right")}</button>
+      </div>
+      ${!isToday ? `<button class="btn block today-btn" id="goToday">${icon("calendar")} Bugüne dön</button>` : ""}
+      <div id="syncNote" class="sync-note small"></div>
+      <div class="card" id="dayCard">${dayCardHTML()}</div>` : ""}
       ${!profileOk() || $("#view-cal").dataset.editProfile ? `
       <div class="card">
         <h2>Bilgilerin</h2>
@@ -1763,20 +1777,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         <div><b>${p.sex === "e" ? "Erkek" : "Kadın"} · ${esc(p.age)} yaş · ${esc(p.height)} cm · ${esc(p.weight)} kg</b>
         <div class="muted small">Hiç hareket etmesen günde ~${fmt(baseBurn(p))} kcal yakarsın · hedef: günde ${fmt(+p.goal || 500)} kcal açık</div></div>
         <button class="linkbtn" id="pEdit">Değiştir</button>
-      </div>`}
-
-      ${profileOk() ? `
-      <div class="day-nav">
-        <button class="icon-btn" data-day-shift="-1" aria-label="Önceki gün">${icon("left")}</button>
-        <label class="day-nav-mid"><b>${esc(dayLabel(calDate))}</b><span class="muted small">${esc(longDate(calDate))}</span>
-          <input type="date" id="calDate" value="${calDate}" max="${iso(today)}"></label>
-        <button class="icon-btn" data-day-shift="1" aria-label="Sonraki gün" ${isToday ? "disabled" : ""}>${icon("right")}</button>
-      </div>
-      ${!isToday ? `<button class="btn block today-btn" id="goToday">${icon("calendar")} Bugüne dön</button>` : ""}
-      <div id="syncNote" class="sync-note small"></div>
-      <div class="card" id="dayCard">${dayCardHTML()}</div>
-      ${historyHTML()}
-      <div id="calResult">${previewHTML()}</div>` : ""}`;
+      </div>`}`;
     renderSync();
     renderUsage();
   }
@@ -1814,6 +1815,16 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   const calMsg = (t, cls = "") => { const m = $("#calMsg"); if (m) { m.className = "small " + cls; m.textContent = t; } };
   const errText = (e) => (e instanceof SyntaxError ? "Gemini'nin cevabı okunamadı, tekrar dene" : e.message);
   $("#view-cal").addEventListener("click", async (ev) => {
+    const tg = ev.target.closest("[data-entry-toggle]");
+    if (tg) {
+      const id = tg.dataset.entryToggle;
+      openEntries.has(id) ? openEntries.delete(id) : openEntries.add(id);
+      const txt = $("#calText")?.value || "";
+      $("#dayCard").innerHTML = dayCardHTML();
+      if ($("#calText")) $("#calText").value = txt;
+      renderUsage();
+      return;
+    }
     const t = ev.target.closest("button");
     if (!t) return;
     const sec = $("#view-cal");
