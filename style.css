@@ -454,3 +454,5 @@ label.btn { cursor: pointer; }
 .lb-img { max-width: 94vw; max-height: 88vh; border-radius: var(--r-md); }
 .model-pick { display: grid; gap: 4px; margin-top: 10px; }
 .model-pick select { background: var(--bg); color: var(--text); border: 1px solid var(--line-2); border-radius: var(--r-sm); padding: 10px 12px; font: inherit; font-size: 14px; }
+.gem-open { margin-top: 8px; background: none; border-style: dashed; color: var(--text); }
+.gem-open .i { color: var(--accent); }

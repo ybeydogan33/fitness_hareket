@@ -906,6 +906,38 @@ ${r ? `O günün kayıtlı gün sonu raporu: ${fmt(r.intake)} kcal yemiş (${r.f
       : `<div class="msg ai">${askResultHTML(m.d)}<span class="msg-time">${hhmm(m.ts)}</span></div>`).join("")
       + (askBusy ? `<div class="msg ai"><p class="cal-note typing">${icon("sparkle")} Gemini düşünüyor…</p></div>` : "");
   }
+  // ---------- Gem (Gemini uygulamasında, Pro hesapla) ----------
+  const GEM_HOME = "https://gemini.google.com/app";
+  const gemLink = () => (/^https:\/\/gemini\.google\.com\//.test(profile.gemUrl || "") ? profile.gemUrl : GEM_HOME);
+  function gemInstructions() {
+    const b = budgetInfo(iso(today));
+    const days = PROGRAM.week.map((w, i) => (w ? `${DAY_NAMES[i]}: ${w.title}` : `${DAY_NAMES[i]}: off`)).join("; ");
+    return `Sen benim kişisel beslenme ve antrenman asistanımsın. Türkçe, samimi ve kısa konuş.
+
+Hakkımda:
+- ${profile.sex === "e" ? "Erkek" : "Kadın"}, ${profile.age} yaş, ${profile.height} cm, ${profile.weight} kg.
+- Kilo veriyorum. Günlük kalori açığı hedefim ${b.goal} kcal. Hiç hareket etmeden günde ~${baseBurn(profile)} kcal yakıyorum; ortalama bir günde ~${b.target} kcal yemem gerekiyor.
+- Ağırlık antrenmanı yapıyorum (${days}). Sabah ve antrenman sonrası eğimli yürüyüş yapıyorum. Dizimi zorlamayan, basit, makine ve dambılla yapılan hareketleri tercih ediyorum.
+
+Yemek sorduğumda:
+- Yazdığım ya da fotoğrafını/ekran görüntüsünü attığım seçenekleri tek tek değerlendir, en iyiden kötüye sırala ve her birine "en iyi / olur / az ye / kaçın" de.
+- Her seçenek için NE KADAR yemem gerektiğini somut söyle: "1 tabak (~250 g)", "yarım kase", "1 kepçe", "2 ince dilim ekmek", "1 avuç" gibi. Ekmek, yoğurt, salata, içecek dahil öğünün tamamını yaz. Yaklaşık kalori ve protein ver.
+- Seçenek vermezsem Türkiye'de kolay bulunan, ev yemeği ağırlıklı 3-4 öneri ver.
+- Gün içinde "şunu yedim" dediklerimi aklında tut, kalan bütçemi buna göre hesapla. Proteini yüksek, doyurucu olanı öne çıkar; yasaklama, gerekirse porsiyonu küçült.
+- Mesajımın başında [Antrenman sitesi ...] diye başlayan bir satır olursa, o günün bilgisi oradadır; onu kullan.
+
+"Gün sonu" dediğimde:
+- O gün sohbette yediğimi söylediğim her şeyi miktarıyla, attığım adımı ve yaptığım sporu madde madde, sade bir liste olarak yaz (kopyalayıp kalori sayfama yapıştıracağım). Altına yaklaşık toplam alınan kaloriyi yaz.`;
+  }
+  function gemContext(question) {
+    const k = calDate;
+    const b = budgetInfo(k);
+    const r = cal[k];
+    const wp = k === iso(today) && weekOffset === 0 ? weekPlan()[todayIdx] : null;
+    const head = `[Antrenman sitesi · ${longDate(k)} · ${askMeal}${wp ? ` · Antrenman: ${wp.rest ? "off günü" : wp.title}` : ""}] ${r ? `Bu gün kayıtlı ${r.intake} kcal yedim, kalan ~${Math.max(0, b.target - r.intake)} kcal.` : `Günlük hedefim ~${b.target} kcal.`}`;
+    return question ? `${head}\n\n${question}` : head + "\n\n";
+  }
+
   function askCardHTML() {
     const b = budgetInfo();
     const n = (chats[calDate] || []).filter((m) => m.r === "u").length;
@@ -921,6 +953,7 @@ ${r ? `O günün kayıtlı gün sonu raporu: ${fmt(r.intake)} kcal yemiş (${r.f
         <button class="btn primary" id="askGo" ${gemKey() && !askBusy ? "" : "disabled"}>${icon("sparkle")} Gönder</button>
         <label class="btn" for="askFile">Fotoğraf ekle</label>
       </div>
+      <a class="btn block gem-open" id="gemAsk" href="${esc(gemLink())}" target="_blank" rel="noopener">${icon("sparkle")} Gemini'de sor (Pro hesabınla)</a>
       <input type="file" id="askFile" accept="image/*" multiple hidden>
       <div id="askMsg" class="small" style="margin-top:8px">${gemKey() ? "" : `<span class="muted">Sormak için aşağıdan Gemini anahtarı gir.</span>`}</div>
     </div>`;
@@ -1110,15 +1143,34 @@ ${text}`;
     } catch { sel.innerHTML = `<option>Model listesi alınamadı</option>`; }
   }
 
+  function gemSetupHTML() {
+    const has = /^https:\/\/gemini\.google\.com\//.test(profile.gemUrl || "");
+    return `<h2>Pro hesabınla Gem</h2>
+      <p class="muted small">"Gemini'de sor" düğmesi o günün bilgisini kopyalar ve Gemini'yi açar; Pro hesabınla yazarsın, sohbetlerin Gemini'nin geçmişinde kalır. Daha iyi cevap için bir kere kendi Gem'ini kur:</p>
+      <ol class="rules small">
+        <li>Aşağıdaki <b>Talimatı kopyala</b>'ya bas.</li>
+        <li><a href="https://gemini.google.com/gems/create" target="_blank" rel="noopener">Gem oluştur</a> sayfasını aç. Ad: "Antrenman Asistanı". Talimatlar kutusuna yapıştır, <b>Kaydet</b>.</li>
+        <li>Gem'i aç, adres çubuğundaki bağlantıyı (<code>gemini.google.com/gem/…</code>) kopyala, aşağıya yapıştır.</li>
+      </ol>
+      <div class="btn-row" style="margin-bottom:8px"><button class="btn" id="gemInstr">Talimatı kopyala</button></div>
+      <div class="btn-row">
+        <input id="gemUrl" type="url" autocomplete="off" placeholder="https://gemini.google.com/gem/..." class="pick-q" style="flex:1;margin:0;min-width:0" value="${esc(profile.gemUrl || "")}">
+        <button class="btn primary" id="gemUrlSave">Kaydet</button>
+      </div>
+      <div id="gemSetupMsg" class="small ${has ? "good" : "muted"}" style="margin-top:6px">${has ? "✓ Gem bağlı. Kilon ya da hedefin değişirse talimatı yeniden kopyalayıp Gem'de güncelle." : "Gem bağlanmadıysa düğme normal Gemini'yi açar."}</div>`;
+  }
+
   function gemCardHTML() {
     return gemKey() ? `
-      <h2>Gemini bağlantısı</h2>
+      ${gemSetupHTML()}
+      <h2 style="margin-top:22px">Gemini bağlantısı (site içi sohbet)</h2>
       <p class="small"><span class="good">● Bağlı.</span> Yazdıkların, gönderdiğin görseller ve profil bilgin (yaş, boy, kilo) cevap için Google Gemini'ye gönderilir.</p>
       <label class="model-pick small muted">Model
         <select id="gemModel" disabled><option>Yükleniyor…</option></select></label>
       <p class="muted small" style="margin:6px 0 10px">Flash hızlı ve ücretsiz kotası geniş. Pro daha dikkatli düşünür (özellikle fotoğraflarda) ama daha yavaş ve ücretsiz kotası düşük; Google AI Pro kredin varsa onu seçebilirsin.</p>
       <button class="btn" id="gemOff">Bu cihazda anahtarı kaldır</button>` : `
-      <h2>Gemini bağlantısı (ücretsiz)</h2>
+      ${gemSetupHTML()}
+      <h2 style="margin-top:22px">Gemini bağlantısı (site içi sohbet, ücretsiz anahtar)</h2>
       <ol class="rules small">
         <li><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Buraya tıkla</a>, Google hesabınla giriş yap.</li>
         <li><b>Create API key</b>'e bas, çıkan <code>AIza…</code> ile başlayan anahtarı kopyala.</li>
@@ -1134,6 +1186,15 @@ ${text}`;
   const calMsg = (t, cls = "") => { const m = $("#calMsg"); if (m) { m.className = "small " + cls; m.textContent = t; } };
   const errText = (e) => (e instanceof SyntaxError ? "Gemini'nin cevabı okunamadı, tekrar dene" : e.message);
   $("#view-cal").addEventListener("click", async (ev) => {
+    const ga = ev.target.closest("#gemAsk");
+    if (ga) {
+      // Bağlantı kendi açılır (yeni sekme / Gemini uygulaması); o sırada günün bilgisi panoya kopyalanır
+      const q = $("#askText")?.value.trim() || "";
+      navigator.clipboard?.writeText(gemContext(q)).catch(() => {});
+      const m = $("#askMsg");
+      if (m) { m.className = "small good"; m.textContent = "Günün bilgisi kopyalandı: Gemini'de mesaj kutusuna yapıştır" + (q ? " (sorun da içinde)." : ", sonra sorunu yaz.") + (askImgs.length ? " Fotoğrafları Gemini'de ayrıca ekle." : ""); }
+      return;
+    }
     const zi = ev.target.closest("[data-zoom-img]");
     if (zi) {
       const lb = $("#lightbox");
@@ -1145,7 +1206,7 @@ ${text}`;
     if (!t) return;
     const sec = $("#view-cal");
     if (t.id === "pSave") {
-      const np = { sex: $("#pSex").value, age: +$("#pAge").value, height: +$("#pHeight").value, weight: +String($("#pWeight").value).replace(",", "."), goal: +$("#pGoal").value || 500 };
+      const np = { sex: $("#pSex").value, age: +$("#pAge").value, height: +$("#pHeight").value, weight: +String($("#pWeight").value).replace(",", "."), goal: +$("#pGoal").value || 500, gemUrl: profile.gemUrl || "" };
       if (!np.sex || !(np.age > 10 && np.age < 100) || !(np.height > 120 && np.height < 230) || !(np.weight > 30 && np.weight < 300)) { $("#pMsg").textContent = "Tüm alanları doğru doldur."; return; }
       profile = np;
       saveProfile();
@@ -1244,6 +1305,23 @@ ${text}`;
         $("#gemMsg").textContent = "Bağlanamadı: " + e.message;
         t.disabled = false; t.textContent = "Bağlan";
       }
+      return;
+    }
+    if (t.id === "gemInstr") {
+      const gm = $("#gemSetupMsg");
+      navigator.clipboard?.writeText(gemInstructions()).then(
+        () => { gm.className = "small good"; gm.textContent = "✓ Talimat kopyalandı. Gem oluştur sayfasında Talimatlar kutusuna yapıştır."; },
+        () => { gm.className = "small bad"; gm.textContent = "Kopyalanamadı."; });
+      return;
+    }
+    if (t.id === "gemUrlSave") {
+      const v = $("#gemUrl").value.trim();
+      const gm = $("#gemSetupMsg");
+      if (v && !/^https:\/\/gemini\.google\.com\//.test(v)) { gm.className = "small bad"; gm.textContent = "Bağlantı https://gemini.google.com/ ile başlamalı."; return; }
+      profile = { ...profile, gemUrl: v };
+      saveProfile();
+      renderCal();
+      $("#gemCard")?.scrollIntoView({ block: "start" });
       return;
     }
     if (t.id === "gemOff") {
