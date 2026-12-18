@@ -1100,10 +1100,13 @@ Sadece şu JSON'u döndür:
   async function gemini(sys, parts, temperature = 0.2, contents = null, json = true, liteFirst = false, task = "") {
     let lastErr = null;
     const full = [];
+    const busy = []; // o an yoğun (503 vb.) olan modeller
     lastNote = "";
     for (const model of await modelChain(liteFirst, task)) {
       for (let attempt = 0; attempt < 2; attempt++) {
-        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        let r;
+        try {
+          r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": gemKey() },
           body: JSON.stringify({
@@ -1111,7 +1114,13 @@ Sadece şu JSON'u döndür:
             contents: contents || [{ role: "user", parts }],
             generationConfig: json ? { responseMimeType: "application/json", temperature } : { temperature },
           }),
-        });
+          });
+        } catch {
+          // Bağlantı koptu: bir kez daha dene, olmazsa sıradaki modele geç
+          if (attempt === 0) { await new Promise((res) => setTimeout(res, 1500)); continue; }
+          lastErr = new Error("Gemini'ye ulaşılamadı, internet bağlantını kontrol et");
+          break;
+        }
         if (r.status === 404) { lastErr = new Error("Model bulunamadı"); break; }
         const j = await r.json().catch(() => ({}));
         if (r.status === 429) {
@@ -1122,6 +1131,13 @@ Sadece şu JSON'u döndür:
           full.push(model);
           lastErr = Object.assign(new Error(q.daily ? "daily" : "minute"), { quota: true, daily: q.daily });
           break; // sıradaki (yedek) modele geç
+        }
+        if (r.status >= 500) {
+          // Model o an çok yoğun ("high demand") ya da geçici hata: kısa bekleyip bir kez daha dene, olmazsa yedek modele geç
+          if (attempt === 0) { await new Promise((res) => setTimeout(res, 2000)); continue; }
+          busy.push(model);
+          lastErr = Object.assign(new Error("busy"), { busy: true });
+          break;
         }
         if (!r.ok) {
           const m = j.error?.message || "";
@@ -1134,6 +1150,7 @@ Sadece şu JSON'u döndür:
         countUse(used);
         lastModel = used;
         if (full.length) lastNote = `${shortModel(full[0])} kotası doldu, ${shortModel(model)} ile cevaplandı.`;
+        else if (busy.length) lastNote = `${shortModel(busy[0])} şu an çok yoğundu, ${shortModel(model)} ile cevaplandı.`;
         const out = (j.candidates?.[0]?.content?.parts || []).map((x) => x.text || "").join("");
         if (!json) { if (!out.trim()) throw new Error("Boş cevap geldi, tekrar dene"); return out; }
         return JSON.parse(out.replace(/^```(?:json)?\s*|\s*```$/g, ""));
@@ -1144,6 +1161,7 @@ Sadece şu JSON'u döndür:
         ? `Bugünkü ücretsiz Gemini kotası doldu (denenen: ${[...new Set(full.map(shortModel))].join(", ")}). Türkiye saatiyle ${resetText()}'de yenilenir`
         : "Dakikalık istek limiti doldu, 1 dakika sonra tekrar dene");
     }
+    if (busy.length) throw new Error("Gemini modellerinin hepsi şu an çok yoğun (Google tarafında geçici bir durum), birkaç dakika sonra tekrar dene");
     throw lastErr || new Error("Gemini'ye ulaşılamadı");
   }
   const profileLine = () => `Profil: ${profile.sex === "e" ? "Erkek" : "Kadın"}, ${profile.age} yaş, ${profile.height} cm, ${profile.weight} kg. Hiç hareket etmeden günlük yakımı ~${fmt(baseBurn(profile))} kcal.`;
