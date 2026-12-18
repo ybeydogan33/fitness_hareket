@@ -400,11 +400,14 @@ main { max-width: 720px; margin: 0 auto; padding: 12px 16px 0; }
 .meal-pick { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
 .meal-pick button { padding: 7px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--surface-2); border: 1px solid var(--line); color: var(--muted); }
 .meal-pick button.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-#askText {
+#askText, #aiEdit {
   width: 100%; margin-top: 10px; background: var(--bg); color: var(--text); border: 1px solid var(--line-2);
   border-radius: var(--r-md); padding: 12px; font: inherit; font-size: 14.5px; line-height: 1.5; resize: vertical;
 }
-#askText:focus { outline: none; border-color: var(--accent); }
+#askText:focus, #aiEdit:focus { outline: none; border-color: var(--accent); }
+.ai-actions { margin-top: 10px; }
+.ai-actions #aiGo { flex: 1; }
+.card h2 .i { vertical-align: -3px; color: var(--accent); }
 label.btn { cursor: pointer; }
 .ask-imgs { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .ask-imgs div { position: relative; }

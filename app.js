@@ -449,7 +449,7 @@ Sadece şu JSON'u döndür:
           <h2>${icon("sparkle")} Gemini ile değiştir</h2>
           <p class="muted small">Ne değişsin, normal konuşur gibi yaz. Gemini programı günceller, aşağıda önizlemesi çıkar; beğenirsen <b>Kaydet</b>'e bas.</p>
           <textarea id="aiEdit" rows="3" placeholder="Örn: Salı günü dips makinesi yerine başka bir arka kol hareketi koy.&#10;Off günü Pazar olsun, Cuma göğüs yapayım.&#10;Omuz gününe 1 karın hareketi daha ekle, hepsi makinede olsun."></textarea>
-          <div class="edit-actions">
+          <div class="btn-row ai-actions">
             <button class="btn primary" id="aiGo">${icon("sparkle")} Değiştir</button>
             <button class="btn" id="aiUndo" hidden>Geri al</button>
           </div>
