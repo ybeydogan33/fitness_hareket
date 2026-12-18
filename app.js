@@ -994,12 +994,12 @@ Sadece şu JSON'u döndür:
   function selectableModels() {
     const ids = readJSON(MODELS_CACHE)?.ids || [];
     const pick = (re) => ids.filter((i) => re.test(i)).sort((a, b) => verOf(b) - verOf(a));
-    const list = [...pick(/^gemini-\d+(\.\d+)?-flash$/), ...pick(/^gemini-\d+(\.\d+)?-flash-lite$/), ...pick(/^gemini-\d+(\.\d+)?-pro$/)];
+    const list = [...pick(/^gemini-\d+(\.\d+)?-flash$/), ...pick(/^gemini-\d+(\.\d+)?-flash-lite$/)]; // Pro ücretsiz katmanda yok: listede değil
     return list.length ? list : ["gemini-flash-latest", "gemini-flash-lite-latest"];
   }
   function modelSelectHTML(task) {
     if (!gemKey()) return "";
-    const cur = modelPref[task] || "";
+    const cur = modelPref[task] && !/pro/.test(modelPref[task]) ? modelPref[task] : "";
     const list = selectableModels();
     if (cur && !list.includes(cur)) list.unshift(cur);
     const auto = TASK_LITE[task] ? "Otomatik (önce Flash-Lite)" : "Otomatik (önce Flash)";
@@ -1031,7 +1031,7 @@ Sadece şu JSON'u döndür:
     const pick = (re) => ids.filter((i) => re.test(i)).sort((a, b) => verOf(b) - verOf(a));
     const flashes = ["gemini-flash-latest", ...pick(/^gemini-\d+(\.\d+)?-flash$/)];
     const lites = ["gemini-flash-lite-latest", ...pick(/^gemini-\d+(\.\d+)?-flash-lite$/)];
-    const chosen = task && modelPref[task];
+    const chosen = task && modelPref[task] && !/pro/.test(modelPref[task]) ? modelPref[task] : "";
     const chain = [...new Set([...(chosen ? [chosen] : []), ...(liteFirst ? [...lites, ...flashes] : [...flashes, ...lites]), ...GEM_MODELS])];
     const day = usage[ptDay()] || {};
     const open = chain.filter((m) => !day[m]?.full); // bugün dolduğu bilinenleri atla
@@ -1715,7 +1715,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     return gemKey() ? `
       <h2>Gemini API anahtarı</h2>
       <p class="small"><span class="good">● Bağlı.</span> Yazdıkların, gönderdiğin görseller ve profil bilgin (yaş, boy, kilo) cevap için Google Gemini'ye gönderilir.</p>
-      <p class="muted small" style="margin:6px 0 10px">Model her bölümün altından ayrı seçilir (Günün kaydı, Ne yesem?, Sohbet, Gemini ile değiştir); yanında bugünkü kullanım ve limit yazar. Ücretsiz katmanda Pro kapalı.</p>
+      <p class="muted small" style="margin:6px 0 10px">Model her bölümün altından ayrı seçilir (Günün kaydı, Ne yesem?, Sohbet, Gemini ile değiştir); yanında bugünkü kullanım ve limit yazar. Ücretsiz katmanda Pro olmadığı için listede yok.</p>
       <h3 class="cal-h">Kota ve kullanım</h3>
       <div id="usageBox"></div>
       <p class="muted small" style="margin:8px 0 0">Ücretsiz katman (AI Studio'ya göre): her Flash sürümü günde <b>20</b>, Flash-Lite 3.x günde <b>500</b> istek; dakikada 5 (Lite 15). Kalori hesabı (günün kaydı) önce Flash'ları sırayla kullanır (her sürümün ayrı 20 hakkı var), sonra Flash-Lite'a geçer. Ne yesem? ve Sohbet doğrudan Flash-Lite ile cevaplanır, Flash hakkın kalori hesabına kalır. Hepsi doluysa mesajın kayıtlı kalır, kota yenilenince yeniden gönderebilirsin.</p>
