@@ -795,6 +795,7 @@ Kurallar:
 - Seçenekleri en iyiden kötüye sırala. verdict sadece şunlardan biri: "en iyi", "olur", "az ye", "kaçın".
 - Takip sorusunda (ör. "peki pilavı hiç yemesem?", "tatlı yiyebilir miyim?") seçenek listesi gerekmiyorsa options boş olabilir; answer'da net cevap ver (en fazla 5-6 cümle).
 - Kalori ve protein tahminleri Türkiye'deki tipik porsiyonlara göre makul olsun.
+- Bağlamda önceki günlerin özeti varsa, işe yarıyorsa kısaca değin (ör. "dün açık iyiydi", "dün tatlı yemiştin, bugün biraz dikkat"). Her mesajda tekrar etme, suçlayıcı olma.
 Sadece şu JSON'u döndür:
 {"answer":"net cevap","options":[{"name":"...","portion":"...","kcal":0,"protein":0,"verdict":"en iyi","why":"kısa sebep"}],"tip":"kısa ek öneri (yoksa boş)"}`;
 
@@ -835,6 +836,23 @@ Sadece şu JSON'u döndür:
     }
     return contents;
   }
+  // Önceki günlerin kısa özeti (sohbetin bağlamı için)
+  const cut = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+  function pastDays(k, n = 3) {
+    const out = [];
+    for (let i = 1; i <= n; i++) {
+      const d = shiftDay(k, -i);
+      const r = cal[d];
+      const said = (chats[d] || []).filter((m) => m.r === "u" && m.t).map((m) => `${m.meal ? m.meal + ": " : ""}${cut(m.t, 120)}`);
+      if (!r && !said.length) continue;
+      let line = `- ${longDate(d)}:`;
+      if (r) line += ` ${r.intake} kcal yedi, ${r.burn} kcal yaktı, ${r.deficit >= 0 ? r.deficit + " kcal açık" : -r.deficit + " kcal fazla"}. Yedikleri: ${cut(r.foods.map((f) => f.name).join(", "), 220)}.`;
+      if (said.length) line += ` Sohbette yazdıkları: ${cut(said.join(" | "), 300)}`;
+      out.push(line);
+    }
+    return out.join("\n");
+  }
+
   function chatSys(k) {
     const b = budgetInfo(k);
     const r = cal[k];
@@ -844,7 +862,8 @@ Bağlam:
 ${profileLine()}
 Günlük kalori açığı hedefi: ${b.goal} kcal. Buna göre günlük yemesi gereken yaklaşık: ${fmt(b.target)} kcal.
 Sohbetin günü: ${k}${k === iso(today) ? " (bugün)" : ""}. Şu an saat: ${new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}.
-${r ? `O günün kayıtlı gün sonu raporu: ${fmt(r.intake)} kcal yemiş (${r.foods.map((f) => f.name).join(", ")}). Kalan bütçe ~${fmt(b.target - r.intake)} kcal.` : "O gün için gün sonu kaydı yok; sohbette yediğini söylediklerini hesaba kat."}`;
+${r ? `O günün kayıtlı gün sonu raporu: ${fmt(r.intake)} kcal yemiş (${r.foods.map((f) => f.name).join(", ")}). Kalan bütçe ~${fmt(b.target - r.intake)} kcal.` : "O gün için gün sonu kaydı yok; sohbette yediğini söylediklerini hesaba kat."}
+${(() => { const pd = pastDays(k); return pd ? `Önceki günlerin özeti:\n${pd}` : "Önceki günlerden kayıt yok."; })()}`;
   }
   async function sendChat(text) {
     const k = calDate;
@@ -935,7 +954,9 @@ Yemek sorduğumda:
     const r = cal[k];
     const wp = k === iso(today) && weekOffset === 0 ? weekPlan()[todayIdx] : null;
     const head = `[Antrenman sitesi · ${longDate(k)} · ${askMeal}${wp ? ` · Antrenman: ${wp.rest ? "off günü" : wp.title}` : ""}] ${r ? `Bu gün kayıtlı ${r.intake} kcal yedim, kalan ~${Math.max(0, b.target - r.intake)} kcal.` : `Günlük hedefim ~${b.target} kcal.`}`;
-    return question ? `${head}\n\n${question}` : head + "\n\n";
+    const y = cal[shiftDay(k, -1)];
+    const yl = y ? ` Dün ${y.intake} kcal yedim, ${y.deficit >= 0 ? y.deficit + " kcal açıkla" : -y.deficit + " kcal fazlayla"} bitti.` : "";
+    return question ? `${head}${yl}\n\n${question}` : head + yl + "\n\n";
   }
 
   function askCardHTML() {
