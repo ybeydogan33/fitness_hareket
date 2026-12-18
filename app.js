@@ -1945,6 +1945,13 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   const DRAFT_KEY = "fitness-drafts";
   let drafts = readJSON(DRAFT_KEY) || {};
   const DRAFT_IDS = ["calText", "chatText-food", "chatText-genel", "aiEdit"];
+  // Yazdıkça kutu uzasın (ekranın yarısına kadar)
+  function autoGrow(el) {
+    if (!el || el.tagName !== "TEXTAREA" || !(el.classList.contains("chat-input") || el.id === "aiEdit")) return;
+    el.style.height = "auto";
+    el.style.height = Math.min(el.scrollHeight + 2, Math.round(window.innerHeight * 0.5)) + "px";
+  }
+  document.addEventListener("input", (ev) => autoGrow(ev.target));
   document.addEventListener("input", (ev) => {
     if (!DRAFT_IDS.includes(ev.target.id)) return;
     drafts[ev.target.id] = ev.target.value;
@@ -1952,7 +1959,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   });
   function clearDraft(id) { delete drafts[id]; localStorage.setItem(DRAFT_KEY, JSON.stringify(drafts)); }
   function restoreDrafts() {
-    for (const id of DRAFT_IDS) { const el = $("#" + id); if (el && !el.value && drafts[id]) el.value = drafts[id]; }
+    for (const id of DRAFT_IDS) { const el = $("#" + id); if (el && !el.value && drafts[id]) el.value = drafts[id]; if (el && el.value) autoGrow(el); }
   }
 
   // ---------- Views ----------

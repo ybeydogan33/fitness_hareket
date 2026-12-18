@@ -577,3 +577,7 @@ span.muted .linkbtn { display: inline; padding: 0; font-size: inherit; }
 .chat-input { font-size: 16px; min-height: 96px; padding: 14px; }
 .chat-card .edit-actions .btn { height: 48px; font-size: 15px; }
 @media (min-width: 640px) { main { max-width: 780px; } }
+
+/* Yazma kutuları: daha büyük, yazdıkça uzar */
+.chat-input, #aiEdit { min-height: 160px; font-size: 16px; line-height: 1.5; padding: 14px 16px; resize: none; overflow-y: auto; }
+#view-chat .chat-input { min-height: 180px; }
