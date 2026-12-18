@@ -426,3 +426,31 @@ label.btn { cursor: pointer; }
 .opt-portion .i { width: 15px; height: 15px; margin-top: 2px; color: var(--accent); }
 .opt-meta { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
 .opt-why { font-size: 13.5px; color: #c9ced7; margin-top: 6px; }
+
+/* ============ Gün seçici + sohbet ============ */
+.day-nav { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; padding: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); }
+.day-nav .icon-btn { width: 40px; height: 40px; }
+.day-nav .icon-btn:disabled { opacity: .3; }
+.day-nav-mid { flex: 1; display: grid; text-align: center; position: relative; cursor: pointer; }
+.day-nav-mid b { font-size: 17px; }
+.day-nav-mid input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; color-scheme: dark; }
+.sync-note { margin: 0 4px 12px; min-height: 1em; }
+.chat { display: grid; gap: 10px; margin: 12px 0 4px; }
+.chat-empty { margin: 0; padding: 12px; border: 1px dashed var(--line-2); border-radius: var(--r-md); }
+.msg { display: grid; }
+.msg.me { justify-items: end; }
+.msg.me .bubble {
+  max-width: 85%; background: var(--surface-3); border-radius: 18px 18px 4px 18px; padding: 10px 12px;
+  font-size: 14.5px; white-space: pre-wrap; display: grid; gap: 6px;
+}
+.msg-imgs { display: flex; gap: 6px; flex-wrap: wrap; }
+.msg-imgs img { width: 92px; height: 92px; object-fit: cover; border-radius: 10px; cursor: zoom-in; display: block; }
+.msg-time { font-size: 11px; color: var(--faint); margin-top: 2px; }
+.msg.me .msg-time { text-align: right; }
+.msg.ai .cal-note { margin-top: 0; }
+.msg.ai .ask-answer { margin-top: 0; }
+.typing { animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .5; } }
+.lb-img { max-width: 94vw; max-height: 88vh; border-radius: var(--r-md); }
+.model-pick { display: grid; gap: 4px; margin-top: 10px; }
+.model-pick select { background: var(--bg); color: var(--text); border: 1px solid var(--line-2); border-radius: var(--r-sm); padding: 10px 12px; font: inherit; font-size: 14px; }

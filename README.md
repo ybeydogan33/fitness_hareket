@@ -12,6 +12,10 @@ Program depodaki `program.json` dosyasında durur; sitedeki **Düzenle** sekmesi
 
 Hareket görselleri: [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (Unlicense).
 
+## Kayıtlar
+
+`api.php` (SiteGround, PHP): profil, gün sonu kayıtları, günlük "Ne yesem?" sohbetleri ve fotoğraflar sunucuda, web'den erişilemeyen `antrenman-data/` klasöründe (public_html'in dışında; yazılamazsa `antrenman/_data/`, erişimi kapalı) saklanır. Sunucu yoksa (localhost) tarayıcıda tutulur.
+
 ## Yayın
 
 `main`e her push, GitHub Actions ile siteyi SiteGround'a yükler: https://yavuz.beydogan.com/antrenman/ (`.github/workflows/deploy.yml`, SSH + rsync). Klasöre özel ayarlar `server/antrenman.htaccess`te; sunucuda bu dosya yoksa ilk yüklemede kopyalanır, varsa (şifre kilidi eklenmiş olabilir) dokunulmaz.

@@ -1,0 +1,87 @@
+<?php
+// Antrenman sitesinin kayıtları: profil, günlük kalori kayıtları, günlük sohbetler ve görseller.
+// Bu dosya şifreli /antrenman klasöründe durur; veriler web'den erişilemeyen bir klasörde tutulur.
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+
+// Veri klasörü: önce site kökünün dışı (public_html'in yanı), olmazsa klasör içinde erişimi kapalı _data
+$base = dirname(__DIR__, 2) . '/antrenman-data';
+if (!is_dir($base) && !@mkdir($base, 0700, true)) {
+  $base = __DIR__ . '/_data';
+  if (!is_dir($base)) @mkdir($base, 0700, true);
+  if (!is_file("$base/.htaccess")) @file_put_contents("$base/.htaccess", "Require all denied\n");
+}
+foreach (['chats', 'img'] as $d) if (!is_dir("$base/$d")) @mkdir("$base/$d", 0700, true);
+
+function out($x, $code = 200) { http_response_code($code); echo json_encode($x, JSON_UNESCAPED_UNICODE); exit; }
+function rj($f, $def) { if (!is_file($f)) return $def; $j = json_decode(file_get_contents($f), true); return $j === null ? $def : $j; }
+function wj($f, $x) {
+  $tmp = $f . '.' . bin2hex(random_bytes(4)) . '.tmp';
+  if (file_put_contents($tmp, json_encode($x, JSON_UNESCAPED_UNICODE)) === false) out(['e' => 'Sunucuya yazılamadı'], 500);
+  rename($tmp, $f);
+}
+function dateOk($d) { return is_string($d) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $d); }
+
+$a = $_GET['a'] ?? '';
+$method = $_SERVER['REQUEST_METHOD'];
+
+if ($method === 'GET' && $a === 'img') {
+  $id = $_GET['id'] ?? '';
+  if (!preg_match('/^[a-f0-9]{40}$/', $id)) out(['e' => 'id'], 400);
+  $f = "$base/img/$id.jpg";
+  if (!is_file($f)) out(['e' => 'yok'], 404);
+  header('Content-Type: image/jpeg');
+  header('Cache-Control: private, max-age=31536000, immutable');
+  readfile($f);
+  exit;
+}
+
+if ($method === 'GET' && $a === 'load') {
+  $chats = [];
+  foreach (glob("$base/chats/*.json") ?: [] as $f) $chats[basename($f, '.json')] = rj($f, []);
+  out([
+    'ok' => 1,
+    'profile' => rj("$base/profile.json", null),
+    'cal' => (object) rj("$base/cal.json", []),
+    'chats' => (object) $chats,
+  ]);
+}
+
+if ($method !== 'POST') out(['e' => 'method'], 405);
+$in = json_decode(file_get_contents('php://input'), true);
+if (!is_array($in)) out(['e' => 'json'], 400);
+
+switch ($a) {
+  case 'profile':
+    if (!is_array($in['profile'] ?? null)) out(['e' => 'profile'], 400);
+    wj("$base/profile.json", $in['profile']);
+    out(['ok' => 1]);
+
+  case 'calday':
+    $d = $in['date'] ?? '';
+    if (!dateOk($d)) out(['e' => 'date'], 400);
+    $cal = rj("$base/cal.json", []);
+    if (($in['day'] ?? null) === null) unset($cal[$d]);
+    elseif (is_array($in['day'])) $cal[$d] = $in['day'];
+    else out(['e' => 'day'], 400);
+    wj("$base/cal.json", (object) $cal);
+    out(['ok' => 1]);
+
+  case 'chat':
+    $d = $in['date'] ?? '';
+    if (!dateOk($d) || !is_array($in['messages'] ?? null)) out(['e' => 'chat'], 400);
+    $f = "$base/chats/$d.json";
+    if (!$in['messages']) { @unlink($f); out(['ok' => 1]); }
+    wj($f, array_values($in['messages']));
+    out(['ok' => 1]);
+
+  case 'img':
+    $bin = base64_decode($in['data'] ?? '', true);
+    if ($bin === false || strlen($bin) < 100 || strlen($bin) > 6 * 1024 * 1024) out(['e' => 'Görsel okunamadı'], 400);
+    if (substr($bin, 0, 3) !== "\xFF\xD8\xFF") out(['e' => 'Sadece JPEG'], 400);
+    $id = sha1($bin);
+    $f = "$base/img/$id.jpg";
+    if (!is_file($f) && file_put_contents($f, $bin) === false) out(['e' => 'Sunucuya yazılamadı'], 500);
+    out(['ok' => 1, 'id' => $id]);
+}
+out(['e' => 'bilinmeyen işlem'], 400);

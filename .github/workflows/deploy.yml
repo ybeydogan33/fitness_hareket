@@ -40,10 +40,10 @@ jobs:
           SSH="ssh -i $HOME/.ssh/id_deploy -o IdentitiesOnly=yes -o BatchMode=yes -p $SG_PORT"
           # Klasörü oluştur; .htaccess yoksa koy (varsa şifre kilidi içerebilir, dokunma)
           $SSH "$SG_USER@$SG_HOST" "mkdir -p $DEST && { test -f $DEST/.htaccess || cat > $DEST/.htaccess; }" < server/antrenman.htaccess
-          # Site dosyalarını eşitle. .htaccess / .htpasswd hariç tutulur, silinmez.
+          # Site dosyalarını eşitle. .htaccess / .htpasswd ve _data/ (kayıtlar) hariç tutulur, silinmez.
           rsync -rlz --delete --chmod=D755,F644 -e "$SSH" \
             --exclude '.git/' --exclude '.github/' --exclude 'server/' \
             --exclude 'README.md' --exclude '.nojekyll' --exclude '.DS_Store' \
-            --exclude '.htaccess' --exclude '.htpasswd' \
+            --exclude '.htaccess' --exclude '.htpasswd' --exclude '_data/' \
             ./ "$SG_USER@$SG_HOST:$DEST/"
           echo "Yüklendi: https://yavuz.beydogan.com/antrenman/"
