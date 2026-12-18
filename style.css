@@ -493,3 +493,12 @@ span.muted .linkbtn { display: inline; padding: 0; font-size: inherit; }
 .gem-chat-link { margin-top: 10px; background: var(--surface-2); border-radius: var(--r-md); padding: 10px 12px; }
 .gem-chat-link summary { cursor: pointer; color: var(--accent); font-weight: 600; }
 .gem-chat-link p { margin: 8px 0; }
+
+/* ============ Kota ============ */
+.usage-line { margin-top: 8px; font-size: 12px; }
+.usage-line:empty { display: none; }
+.usage-table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-top: 6px; }
+.usage-table th { text-align: left; font-size: 11.5px; color: var(--muted); font-weight: 600; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+.usage-table td { padding: 8px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.usage-table td small { display: block; font-size: 11px; }
+.usage-table tr.full td { color: var(--danger); }

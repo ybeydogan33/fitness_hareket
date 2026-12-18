@@ -48,6 +48,7 @@ if ($method === 'GET' && $a === 'load') {
     'chats' => (object) $chats,
     'threads' => (object) $threads,
     'settings' => (object) rj("$base/settings.json", []),
+    'usage' => (object) rj("$base/usage.json", []),
   ]);
 }
 
@@ -115,6 +116,21 @@ switch ($a) {
       wj("$base/settings.json", (object) $s);
     }
     out(['ok' => 1, 'entry' => $s[$k]]);
+
+  case 'usage':
+    // Gemini kullanım sayacı: { day (Pasifik tarihi), model, inc: 0|1, limit?, full? }
+    $day = $in['day'] ?? ''; $model = $in['model'] ?? '';
+    if (!dateOk($day) || !preg_match('/^[a-z0-9.\-]{3,60}$/', $model)) out(['e' => 'usage'], 400);
+    $u = rj("$base/usage.json", []);
+    $e = $u[$day][$model] ?? ['n' => 0];
+    if (!empty($in['inc'])) { $e['n'] = ($e['n'] ?? 0) + 1; unset($e['full']); } // başarılı cevap: dolu değil
+    if (!empty($in['limit'])) $e['limit'] = (int) $in['limit'];
+    if (!empty($in['full'])) $e['full'] = round(microtime(true) * 1000);
+    $u[$day][$model] = $e;
+    krsort($u);
+    $u = array_slice($u, 0, 7, true);
+    wj("$base/usage.json", (object) $u);
+    out(['ok' => 1, 'day' => $u[$day]]);
 
   case 'img':
     $bin = base64_decode($in['data'] ?? '', true);
