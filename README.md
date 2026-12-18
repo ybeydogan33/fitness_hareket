@@ -12,6 +12,10 @@ Program depodaki `program.json` dosyasında durur; sitedeki **Düzenle** sekmesi
 
 Hareket görselleri: [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (Unlicense).
 
+## Giriş
+
+`index.php` giriş kapısıdır: giriş yapılmışsa uygulamayı (`app.html`) açar, yapılmamışsa temaya uygun giriş ekranını gösterir ("Beni hatırla": o cihazda 1 yıl). Kullanıcı adı/şifre Ayarlar → Site girişi'nden belirlenir, hash'li olarak veri klasöründe durur (`auth.php`). Giriş kurulana kadar site SiteGround "Protected URLs" kilidiyle korunur; kurulunca o kilit kaldırılabilir.
+
 ## Kayıtlar
 
 `api.php` (SiteGround, PHP): profil, gün sonu kayıtları, günlük "Ne yesem?" sohbetleri ve fotoğraflar sunucuda, web'den erişilemeyen `antrenman-data/` klasöründe (public_html'in dışında; yazılamazsa `antrenman/_data/`, erişimi kapalı) saklanır. Sunucu yoksa (localhost) tarayıcıda tutulur.

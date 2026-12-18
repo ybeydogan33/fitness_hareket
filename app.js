@@ -684,6 +684,7 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
       ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
       : { cache: "no-store" });
     const j = await r.json().catch(() => null);
+    if (r.status === 401 && j?.e === "login") { location.href = "./"; throw new Error("Giriş gerekiyor"); }
     if (!r.ok || !j) throw new Error((j && j.e) || "Sunucu hatası " + r.status);
     return j;
   }
@@ -1620,12 +1621,40 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const sec = $("#view-settings");
     sec.innerHTML = `
       <div class="card" id="gemCard">${gemCardHTML()}</div>
+      <div class="card" id="loginCard"><h2>Site girişi</h2><p class="muted small">Yükleniyor…</p></div>
       <div class="card" id="ghCard"></div>
       <p class="muted small credit">Profil, kayıtlar, sohbetler, Gemini ve GitHub anahtarları, off günü ve seçimlerin sunucuda saklanır; telefonda ve bilgisayarda aynıdır.</p>
       ${$("#rulesTpl").innerHTML}`;
     renderGh();
     fillModels();
     renderUsage();
+    renderLogin();
+  }
+  async function renderLogin() {
+    const box = $("#loginCard");
+    if (!box) return;
+    if (!server) { box.innerHTML = `<h2>Site girişi</h2><p class="muted small">Giriş ayarları sadece yayındaki sitede (yavuz.beydogan.com/antrenman) yapılır.</p>`; return; }
+    let s;
+    try { s = await api("auth"); } catch (e) { box.innerHTML = `<h2>Site girişi</h2><p class="small bad">${esc(e.message)}</p>`; return; }
+    const form = (title, btn) => `
+      <div class="login-form">
+        <label>Kullanıcı adı<input id="lgUser" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(s.user || "")}"></label>
+        <label>Yeni şifre<input id="lgPass" type="password" autocomplete="new-password" placeholder="en az 8 karakter"></label>
+        <label>Yeni şifre (tekrar)<input id="lgPass2" type="password" autocomplete="new-password"></label>
+        <button class="btn primary block" id="lgSave">${btn}</button>
+      </div>`;
+    box.innerHTML = `<h2>Site girişi</h2>
+      ${!s.hasLogin ? `
+        <p class="small">Siteye kendi giriş ekranını kur: temaya uygun, <b>Beni hatırla</b> ile o cihazda 1 yıl tekrar sormaz. Sıra önemli: <b>1)</b> burada kullanıcı adı ve şifre belirle, <b>2)</b> yeni ekrandan bir kere giriş yap, <b>3)</b> en son SiteGround'daki eski kilidi kaldır. Eski kilidi önce kaldırma: site açıkta kalır.</p>
+        ${form("", "Girişi kur")}` : `
+        <p class="small"><span class="good">● Kurulu.</span> Kullanıcı: <b>${esc(s.user)}</b>${s.viaCookie ? " · bu cihaz hatırlanıyor" : ""}</p>
+        ${s.oldLock ? `<div class="card-note"><b>Son adım:</b> SiteGround'daki eski şifre penceresini kaldır: Site Tools → <b>Security → Protected URLs</b> → <code>/antrenman</code> satırındaki çöp kutusu. Sonra siteyi yeniden aç; yeni giriş ekranı gelecek.</div>` : ""}
+        <details class="tmpl"><summary>Şifreyi değiştir</summary>${form("", "Kaydet")}</details>
+        <div class="btn-row" style="margin-top:12px">
+          ${s.viaCookie ? `<button class="btn" id="lgOut">Çıkış yap</button>` : ""}
+          <button class="btn" id="lgOutAll">Tüm cihazlardan çıkış</button>
+        </div>`}
+      <div id="lgMsg" class="small" style="margin-top:8px"></div>`;
   }
   $("#view-settings").addEventListener("click", async (ev) => {
     const t = ev.target.closest("button");
@@ -1672,6 +1701,29 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         $("#gemMsg").textContent = "Bağlanamadı: " + e.message;
         t.disabled = false; t.textContent = "Bağlan";
       }
+      return;
+    }
+    if (t.id === "lgSave") {
+      const m = $("#lgMsg");
+      const user = $("#lgUser").value.trim(), pass = $("#lgPass").value, pass2 = $("#lgPass2").value;
+      if (pass !== pass2) { m.className = "small bad"; m.textContent = "Şifreler aynı değil."; return; }
+      t.disabled = true;
+      try {
+        await api("auth_set", { user, pass });
+        const first = !$("#lgOutAll");
+        const st = await api("auth").catch(() => ({}));
+        await renderLogin();
+        const m2 = $("#lgMsg"); m2.className = "small good";
+        if (!first) m2.textContent = "✓ Şifre değişti.";
+        else if (st.oldLock) m2.textContent = "✓ Giriş kuruldu. Şimdi SiteGround'daki eski kilidi kaldır (yukarıdaki son adım); sonra siteyi açınca yeni giriş ekranı gelecek.";
+        else { m2.textContent = "✓ Giriş kuruldu. Yeni giriş ekranı açılıyor: bir kere giriş yap (Beni hatırla işaretli kalsın), sonra eski kilidi kaldır."; setTimeout(() => { location.href = "./"; }, 2000); }
+      } catch (e) { m.className = "small bad"; m.textContent = e.message; t.disabled = false; }
+      return;
+    }
+    if (t.id === "lgOut" || t.id === "lgOutAll") {
+      if (t.id === "lgOutAll" && !t.dataset.confirm) { t.dataset.confirm = "1"; t.textContent = "Bütün cihazlar çıkış yapsın mı? Tekrar bas"; return; }
+      try { await api("logout", { all: t.id === "lgOutAll" }); } catch {}
+      location.href = "./";
       return;
     }
     if (t.id === "gemOff") {

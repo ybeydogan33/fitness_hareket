@@ -4,13 +4,8 @@
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
-// Veri klasörü: önce site kökünün dışı (public_html'in yanı), olmazsa klasör içinde erişimi kapalı _data
-$base = dirname(__DIR__, 2) . '/antrenman-data';
-if (!is_dir($base) && !@mkdir($base, 0700, true)) {
-  $base = __DIR__ . '/_data';
-  if (!is_dir($base)) @mkdir($base, 0700, true);
-  if (!is_file("$base/.htaccess")) @file_put_contents("$base/.htaccess", "Require all denied\n");
-}
+// Veri klasörü ve giriş kontrolü auth.php'de (site kökünün dışı, web'den erişilemez)
+require __DIR__ . '/auth.php';
 foreach (['chats', 'img', 'threads'] as $d) if (!is_dir("$base/$d")) @mkdir("$base/$d", 0700, true);
 
 function out($x, $code = 200) { http_response_code($code); echo json_encode($x, JSON_UNESCAPED_UNICODE); exit; }
@@ -24,6 +19,14 @@ function dateOk($d) { return is_string($d) && preg_match('/^\d{4}-\d{2}-\d{2}$/'
 
 $a = $_GET['a'] ?? '';
 $method = $_SERVER['REQUEST_METHOD'];
+
+// Giriş yapılmadıysa hiçbir kayda erişilemez
+// (Giriş kurulana kadar site SiteGround kilidiyle korunur; kurulunca bu kontrol devreye girer.)
+if (auth_has_creds() && !auth_ok()) out(['e' => 'login'], 401);
+
+if ($method === 'GET' && $a === 'auth') {
+  out(['ok' => 1, 'hasLogin' => auth_has_creds(), 'user' => auth_has_creds() ? auth_creds()['user'] : '', 'viaCookie' => auth_token_valid(), 'oldLock' => auth_basic_user() !== '']);
+}
 
 if ($method === 'GET' && $a === 'img') {
   $id = $_GET['id'] ?? '';
@@ -57,6 +60,15 @@ $in = json_decode(file_get_contents('php://input'), true);
 if (!is_array($in)) out(['e' => 'json'], 400);
 
 switch ($a) {
+  case 'auth_set':
+    $e = auth_set($in['user'] ?? '', $in['pass'] ?? '');
+    if ($e !== '') out(['e' => $e], 400);
+    out(['ok' => 1]);
+
+  case 'logout':
+    auth_logout(!empty($in['all']));
+    out(['ok' => 1]);
+
   case 'profile':
     if (!is_array($in['profile'] ?? null)) out(['e' => 'profile'], 400);
     wj("$base/profile.json", $in['profile']);

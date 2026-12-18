@@ -519,3 +519,10 @@ span.muted .linkbtn { display: inline; padding: 0; font-size: inherit; }
 .day-total { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 10px 12px; margin: 6px 0 4px; background: var(--surface-2); border-radius: var(--r-sm); font-size: 13.5px; color: var(--muted); }
 .day-total b { color: var(--text); font-size: 15px; font-variant-numeric: tabular-nums; }
 .day-total b.good { color: var(--accent); } .day-total b.bad { color: var(--danger); }
+
+/* ============ Site girişi ayarı ============ */
+.login-form { display: grid; gap: 14px; margin-top: 12px; }
+.login-form label { display: grid; gap: 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.login-form input { height: 46px; padding: 0 14px; background: var(--bg); color: var(--text); border: 1px solid var(--line-2); border-radius: var(--r-sm); font: inherit; font-size: 15px; }
+.login-form input:focus { outline: none; border-color: var(--accent); }
+.card-note { margin-top: 10px; padding: 12px; border-radius: var(--r-sm); background: var(--accent-soft); border: 1px solid rgba(200, 245, 74, .25); font-size: 13.5px; }
