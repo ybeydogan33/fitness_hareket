@@ -26,6 +26,10 @@ jobs:
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/id_deploy ~/.ssh/known_hosts
 
+      # Sunucu JS/CSS'i 1 yıl önbellekte tutuyor: her yüklemede sürümü commit'e göre değiştir
+      - name: Önbellek sürümünü güncelle
+        run: sed -i -E "s/\?v=[A-Za-z0-9]+/?v=${GITHUB_SHA::8}/g" index.html
+
       - name: Dosyaları yükle
         env:
           SG_HOST: ${{ secrets.SG_HOST }}
