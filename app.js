@@ -10,7 +10,7 @@
   // ---------- Storage ----------
   const readJSON = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
   let log = readJSON(STORE_KEY) || {};
-  const save = () => localStorage.setItem(STORE_KEY, JSON.stringify(log));
+  const save = () => { localStorage.setItem(STORE_KEY, JSON.stringify(log)); shareSetting("log"); };
   // Her Gemini kutusu için mod: "api" (sitede, API anahtarıyla) ya da "gem" (Gemini uygulamasında, Pro hesapla)
   const MODE_KEY = "fitness-modes";
   let modes = readJSON(MODE_KEY) || {};
@@ -735,7 +735,59 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
   }
   const saveProfile = () => push("profile", { profile });
   const saveCalDay = (k) => push("calday", { date: k, day: cal[k] || null });
-  const saveThread = (id) => push("thread", { thread: threads[id] });
+  function saveThread(id) {
+    keepLocal();
+    if (!server) return Promise.resolve();
+    return api("thread", { thread: threads[id] }).then((j) => {
+      if (syncErr) { syncErr = ""; renderSync(); }
+      const t = threads[id];
+      if (j.thread && t && j.thread.msgs.length !== t.msgs.length) {
+        Object.assign(t, j.thread); // aynı nesne kalsın (gönderim sürerken referans bozulmasın)
+        keepLocal();
+        if (!busy[t.kind]) rerenderChat(t.kind);
+      }
+    }).catch((e) => { syncErr = e.message; renderSync(); });
+  }
+  // İki listedeki mesajları birleştir (sunucudakiyle aynı mantık)
+  function mergeMsgs(a, b) {
+    const seen = new Set(), out = [];
+    for (const m of [...a, ...b]) {
+      const key = `${m.r}|${m.ts}|${JSON.stringify(m.t ?? m.x ?? m.d ?? "")}`;
+      if (seen.has(key)) continue;
+      seen.add(key); out.push(m);
+    }
+    return out.sort((x, y) => x.ts - y.ts);
+  }
+
+  // ---------- Cihazlar arası ayarlar (off günü, modlar, açık sohbet, model, Gemini anahtarı) ----------
+  const SET_U_KEY = "fitness-settings-u";
+  let setU = readJSON(SET_U_KEY) || {};
+  const asObj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+  const SETTINGS = {
+    log: { get: () => log, set: (v) => { log = asObj(v); localStorage.setItem(STORE_KEY, JSON.stringify(log)); }, has: () => Object.keys(log).length > 0 },
+    modes: { get: () => modes, set: (v) => { modes = asObj(v); localStorage.setItem(MODE_KEY, JSON.stringify(modes)); }, has: () => Object.keys(modes).length > 0 },
+    active: { get: () => active, set: (v) => { active = asObj(v); localStorage.setItem(ACTIVE_KEY, JSON.stringify(active)); }, has: () => Object.keys(active).length > 0 },
+    model: { get: () => localStorage.getItem(GEM_MODEL_KEY) || "", set: (v) => (v ? localStorage.setItem(GEM_MODEL_KEY, v) : localStorage.removeItem(GEM_MODEL_KEY)), has: () => !!localStorage.getItem(GEM_MODEL_KEY) },
+    gemKey: { get: () => localStorage.getItem(GEM_KEY) || "", set: (v) => (v ? localStorage.setItem(GEM_KEY, v) : localStorage.removeItem(GEM_KEY)), has: () => !!localStorage.getItem(GEM_KEY) },
+  };
+  function shareSetting(k) {
+    setU[k] = Date.now();
+    localStorage.setItem(SET_U_KEY, JSON.stringify(setU));
+    if (server) api("setting", { k, v: SETTINGS[k].get(), u: setU[k] }).catch((e) => { syncErr = e.message; renderSync(); });
+  }
+  function applySettings(s) {
+    for (const k of Object.keys(SETTINGS)) {
+      const e = s && s[k];
+      const mine = setU[k] || 0;
+      if (e && (e.u || 0) > mine) { SETTINGS[k].set(e.v); setU[k] = e.u; }
+      else if ((e && mine > (e.u || 0)) || (!e && SETTINGS[k].has())) {
+        // bu cihazdaki daha yeni (ya da sunucuda hiç yok): yukarı gönder
+        if (!mine) setU[k] = Date.now();
+        api("setting", { k, v: SETTINGS[k].get(), u: setU[k] }).catch(() => {});
+      }
+    }
+    localStorage.setItem(SET_U_KEY, JSON.stringify(setU));
+  }
   async function syncLoad() {
     try {
       const d = await api("load");
@@ -747,15 +799,39 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
       cal = sc;
       const st = d.threads || {};
       if (!Object.keys(st).length) { const mt = migrateChats(d.chats); if (mt) { st[mt.id] = mt; api("thread", { thread: mt }).catch(() => {}); } }
-      // Bu cihazda olup sunucuda olmayan ya da daha uzun olan konuşmaları sunucuya yaz (yerel görseller hariç)
+      // Bu cihazda olup sunucuda olmayan mesajları birleştirip sunucuya yaz (yerel görseller hariç)
       for (const [id, t] of Object.entries(threads)) {
-        if ((!st[id] || st[id].msgs.length < t.msgs.length) && !t.msgs.some((m) => (m.imgs || []).some((x) => x.startsWith("data:")))) { st[id] = t; api("thread", { thread: t }).catch(() => {}); }
+        if (t.msgs.some((m) => (m.imgs || []).some((x) => x.startsWith("data:")))) continue;
+        const sv = st[id];
+        const svKeys = new Set((sv?.msgs || []).map((m) => m.r + "|" + m.ts));
+        if (!sv || t.msgs.some((m) => !svKeys.has(m.r + "|" + m.ts))) {
+          st[id] = sv ? { ...sv, msgs: mergeMsgs(sv.msgs, t.msgs) } : t;
+          api("thread", { thread: st[id] }).catch(() => {});
+        }
       }
+      // Gönderim sürüyorsa o konuşmanın nesnesini koru
+      for (const [id, t] of Object.entries(threads)) if (busy[t.kind] && st[id]) { Object.assign(t, { ...st[id], msgs: mergeMsgs(st[id].msgs, t.msgs) }); st[id] = t; }
       threads = st;
+      applySettings(d.settings || {});
       keepLocal();
     } catch { server = false; }
-    if (view === "cal") renderCal();
-    if (view === "chat") renderChatView();
+    rerenderKeep();
+  }
+  // Yazılmakta olan metinleri kaybetmeden ekranı yenile
+  function rerenderKeep() {
+    const ids = ["calText", "chatText-food", "chatText-genel", "mIntake", "mExtra", "aiEdit", "gemToken"];
+    const vals = Object.fromEntries(ids.map((i) => [i, $("#" + i)?.value]));
+    const y = window.scrollY;
+    if (view !== "edit") renderAll(); else renderTabs();
+    for (const [i, v] of Object.entries(vals)) if (v != null && $("#" + i)) $("#" + i).value = v;
+    window.scrollTo(0, y);
+  }
+  // Sekmeye/uygulamaya geri dönünce sunucudan yenile (diğer cihazda yazılanlar gelsin)
+  let lastSync = Date.now();
+  function resync() {
+    if (Date.now() - lastSync < 4000 || busy.food || busy.genel) return;
+    lastSync = Date.now();
+    syncLoad();
   }
   const imgURL = (x) => (x.startsWith("data:") ? x : "api.php?a=img&id=" + x);
   function renderSync() {
@@ -763,7 +839,7 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
     if (!el) return;
     el.className = "sync-note small " + (syncErr ? "bad" : "muted");
     el.textContent = syncErr ? "Sunucuya kaydedilemedi: " + syncErr + " (bu cihazda duruyor, tekrar dene)"
-      : server ? "✓ Kayıtlar sunucuda saklanıyor (telefon ve bilgisayarda aynı)."
+      : server ? "✓ Kayıtlar sunucuda; telefon ve bilgisayar eşit (uygulamaya dönünce yenilenir)."
       : server === false ? "Sunucu yok: kayıtlar sadece bu cihazda." : "";
   }
 
@@ -829,6 +905,7 @@ Sadece şu JSON'u döndür:
   const histOpen = { food: false, genel: false };
   let active = readJSON(ACTIVE_KEY) || {};
 
+  const saveActive = () => { localStorage.setItem(ACTIVE_KEY, JSON.stringify(active)); shareSetting("active"); };
   const msgDay = (m) => iso(new Date(m.ts));
   const threadsOf = (kind) => Object.values(threads).filter((t) => t.kind === kind).sort((a, b) => b.created - a.created);
   function activeThread(kind, create) {
@@ -838,7 +915,7 @@ Sadece şu JSON'u döndür:
       t = { id: `${kind}-${Date.now().toString(36)}`, kind, created: Date.now(), msgs: [] };
       threads[t.id] = t;
     }
-    if (t && active[kind] !== t.id) { active[kind] = t.id; localStorage.setItem(ACTIVE_KEY, JSON.stringify(active)); }
+    if (t && active[kind] !== t.id) { active[kind] = t.id; localStorage.setItem(ACTIVE_KEY, JSON.stringify(active)); } // otomatik seçim: paylaşılmaz
     return t || null;
   }
   // Bir günde yazılan kullanıcı mesajları (tüm konuşmalardan)
@@ -1187,7 +1264,7 @@ Ağrı, sakatlık gibi sağlık sorularında genel ve güvenli bilgi ver, teşhi
     if (t.dataset.chatOpen) {
       const th = threads[t.dataset.chatOpen];
       if (!th) return;
-      active[th.kind] = th.id; localStorage.setItem(ACTIVE_KEY, JSON.stringify(active));
+      active[th.kind] = th.id; saveActive();
       histOpen[th.kind] = false; showAll[th.kind] = false;
       rerenderChat(th.kind, true);
       return;
@@ -1207,7 +1284,7 @@ Ağrı, sakatlık gibi sağlık sorularında genel ve güvenli bilgi ver, teşhi
       if (cur && !cur.msgs.length) { rerenderChat(kind); chatMsg(kind, "Zaten yeni bir sohbettesin.", "good"); return; }
       const nt = { id: `${kind}-${Date.now().toString(36)}`, kind, created: Date.now(), msgs: [] };
       threads[nt.id] = nt;
-      active[kind] = nt.id; localStorage.setItem(ACTIVE_KEY, JSON.stringify(active));
+      active[kind] = nt.id; saveActive();
       saveThread(nt.id);
       showAll[kind] = false;
       rerenderChat(kind);
@@ -1463,13 +1540,13 @@ ${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
       <label class="model-pick small muted">Model
         <select id="gemModel" disabled><option>Yükleniyor…</option></select></label>
       <p class="muted small" style="margin:6px 0 10px">Flash hızlı ve ücretsiz kotası geniş. Pro daha dikkatli düşünür (özellikle fotoğraflarda) ama daha yavaş ve ücretsiz kotası düşük; Google AI Pro kredin varsa onu seçebilirsin.</p>
-      <button class="btn" id="gemOff">Bu cihazda anahtarı kaldır</button>` : `
+      <button class="btn" id="gemOff">Anahtarı kaldır (tüm cihazlardan)</button>` : `
       <h2>Gemini API anahtarı (ücretsiz)</h2>
       <p class="muted small">"Sitede (API)" modu bununla çalışır: sohbetler sitede kaydedilir, hesaplar grafiğe girer.</p>
       <ol class="rules small">
         <li><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Buraya tıkla</a>, Google hesabınla giriş yap.</li>
         <li><b>Create API key</b>'e bas, çıkan <code>AIza…</code> ile başlayan anahtarı kopyala.</li>
-        <li>Aşağıya yapıştır, <b>Bağlan</b>'a bas. Anahtar sadece bu cihazda saklanır; telefonda ve bilgisayarda birer kere gir.</li>
+        <li>Aşağıya yapıştır, <b>Bağlan</b>'a bas. Anahtar senin sunucunda saklanır: bir kere girmen yeter, telefonda ve bilgisayarda çalışır.</li>
       </ol>
       <div class="btn-row">
         <input id="gemToken" type="password" autocomplete="off" placeholder="AIza..." class="pick-q" style="flex:1;margin:0;min-width:0">
@@ -1564,7 +1641,7 @@ ${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
       <div class="card" id="gemCard">${gemCardHTML()}</div>
       <div class="card" id="gemSetupCard">${gemSetupHTML()}</div>
       <div class="card" id="ghCard"></div>
-      <p class="muted small credit">Anahtarlar sadece bu cihazda saklanır; telefonda ve bilgisayarda birer kere gir. Profil, Gem bağlantısı ve kayıtlar sunucuda.</p>
+      <p class="muted small credit">Profil, kayıtlar, sohbetler, Gemini anahtarı, off günü ve seçimlerin sunucuda saklanır; telefonda ve bilgisayarda aynıdır. GitHub anahtarı sadece bu cihazda durur.</p>
       ${$("#rulesTpl").innerHTML}`;
     renderGh();
     fillModels();
@@ -1604,6 +1681,7 @@ ${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
         const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", { headers: { "x-goog-api-key": v } });
         if (!r.ok) throw new Error(r.status === 400 || r.status === 403 ? "Anahtar geçersiz" : "Google hatası " + r.status);
         localStorage.setItem(GEM_KEY, v);
+        shareSetting("gemKey");
         modelList = null;
         renderSettings();
         calMsg("✓ Gemini'ye bağlandı.", "good");
@@ -1633,12 +1711,14 @@ ${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
     if (t.id === "gemOff") {
       if (!t.dataset.confirm) { t.dataset.confirm = "1"; t.textContent = "Emin misin? Tekrar bas (kayıtlar silinmez)"; return; }
       localStorage.removeItem(GEM_KEY);
+      shareSetting("gemKey");
       renderSettings();
     }
   });
   $("#view-settings").addEventListener("change", (ev) => {
     if (ev.target.id === "gemModel") {
       if (ev.target.value) localStorage.setItem(GEM_MODEL_KEY, ev.target.value); else localStorage.removeItem(GEM_MODEL_KEY);
+      shareSetting("model");
     }
   });
 
@@ -1651,6 +1731,7 @@ ${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
     const k = mb.dataset.modeFor;
     modes[k] = mb.dataset.mode;
     localStorage.setItem(MODE_KEY, JSON.stringify(modes));
+    shareSetting("modes");
     if (k === "edit") { const txt = $("#aiEdit")?.value || ""; $("#aiCard").innerHTML = aiCardHTML(txt); }
     if (k === "ask") rerenderChat("food");
     if (k === "genel") rerenderChat("genel");
@@ -1687,5 +1768,6 @@ ${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
   renderAll();
   loadRemote();
   syncLoad();
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") loadRemote(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { loadRemote(); resync(); } });
+  window.addEventListener("focus", resync);
 })();

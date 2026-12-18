@@ -47,6 +47,7 @@ if ($method === 'GET' && $a === 'load') {
     'cal' => (object) rj("$base/cal.json", []),
     'chats' => (object) $chats,
     'threads' => (object) $threads,
+    'settings' => (object) rj("$base/settings.json", []),
   ]);
 }
 
@@ -65,7 +66,10 @@ switch ($a) {
     if (!dateOk($d)) out(['e' => 'date'], 400);
     $cal = rj("$base/cal.json", []);
     if (($in['day'] ?? null) === null) unset($cal[$d]);
-    elseif (is_array($in['day'])) $cal[$d] = $in['day'];
+    elseif (is_array($in['day'])) {
+      if (isset($cal[$d]['u'], $in['day']['u']) && $in['day']['u'] < $cal[$d]['u']) out(['ok' => 1, 'day' => $cal[$d]]); // sunucudaki daha yeni
+      $cal[$d] = $in['day'];
+    }
     else out(['e' => 'day'], 400);
     wj("$base/cal.json", (object) $cal);
     out(['ok' => 1]);
@@ -82,8 +86,35 @@ switch ($a) {
     // Sohbet (konuşma): { id, kind, created, msgs: [...] }
     $t = $in['thread'] ?? null;
     if (!is_array($t) || !preg_match('/^[a-z0-9-]{3,40}$/', $t['id'] ?? '') || !is_array($t['msgs'] ?? null)) out(['e' => 'thread'], 400);
-    wj("$base/threads/{$t['id']}.json", $t);
-    out(['ok' => 1]);
+    $f = "$base/threads/{$t['id']}.json";
+    if (!empty($in['delete'])) { @unlink($f); out(['ok' => 1]); }
+    $old = rj($f, null);
+    if (is_array($old) && is_array($old['msgs'] ?? null)) {
+      // İki cihazdan yazılmış olabilir: mesajları birleştir, hiçbiri kaybolmasın
+      $seen = []; $all = [];
+      foreach (array_merge($old['msgs'], $t['msgs']) as $m) {
+        if (!is_array($m)) continue;
+        $key = ($m['r'] ?? '') . '|' . ($m['ts'] ?? 0) . '|' . md5(json_encode($m['t'] ?? ($m['x'] ?? ($m['d'] ?? ''))));
+        if (isset($seen[$key])) continue;
+        $seen[$key] = 1; $all[] = $m;
+      }
+      usort($all, function ($a, $b) { return ($a['ts'] ?? 0) <=> ($b['ts'] ?? 0); });
+      $t['msgs'] = $all;
+      $t['created'] = min($old['created'] ?? PHP_INT_MAX, $t['created'] ?? PHP_INT_MAX);
+    }
+    wj($f, $t);
+    out(['ok' => 1, 'thread' => $t]);
+
+  case 'setting':
+    // Cihazlar arası ayarlar: { k, v, u } — daha yeni olan kazanır
+    $k = $in['k'] ?? '';
+    if (!in_array($k, ['log', 'modes', 'active', 'model', 'gemKey'], true) || !isset($in['u'])) out(['e' => 'setting'], 400);
+    $s = rj("$base/settings.json", []);
+    if (!isset($s[$k]) || $in['u'] >= ($s[$k]['u'] ?? 0)) {
+      $s[$k] = ['v' => $in['v'] ?? null, 'u' => $in['u']];
+      wj("$base/settings.json", (object) $s);
+    }
+    out(['ok' => 1, 'entry' => $s[$k]]);
 
   case 'img':
     $bin = base64_decode($in['data'] ?? '', true);
