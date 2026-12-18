@@ -618,3 +618,15 @@ span.muted .linkbtn { display: inline; padding: 0; font-size: inherit; }
 .entry-body[data-entry-toggle] { cursor: pointer; }
 .entry.open { background: var(--surface-2); border-radius: 10px; }
 .day-nav { margin-top: 4px; }
+
+/* Kalori açığı kartı: kalem silme ve ekleme */
+.cal-line { align-items: center; }
+.cal-line > span { flex: 1; min-width: 0; }
+.cal-line .item-del { width: 28px; height: 28px; margin-left: 4px; flex: none; }
+.cal-line .item-del .i { width: 14px; height: 14px; }
+.cal-line .item-del.confirm { background: rgba(255, 122, 122, .15); color: var(--danger); }
+.add-btn { display: inline-block; margin-top: 8px; font-size: 14px; }
+.add-row { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.add-row input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; background: var(--bg); color: var(--text); border: 1px solid var(--line-2); border-radius: var(--r-sm); font: inherit; font-size: 16px; }
+.add-row input:focus { outline: none; border-color: var(--accent); }
+.add-row .btn { height: 44px; }

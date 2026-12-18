@@ -1576,7 +1576,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   function previewHTML() {
     const k = previewKey();
     const r = cal[k];
-    return r ? resultHTML(r, k) : `<div class="card cal-result"><div class="cal-result-day">${esc(longDate(k))}</div><p class="muted small" style="margin:6px 0 0">Bu gün için kayıt yok.</p></div>`;
+    return r ? resultHTML(r, k) : `<div class="card cal-result"><div class="cal-result-day">${esc(longDate(k))}</div><p class="muted small" style="margin:6px 0 0">Bu gün için kayıt yok.</p>${addRowHTML("food")}</div>`;
   }
   function showPreview(k) {
     previewDay = k === calDate ? null : k;
@@ -1584,6 +1584,21 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     if (h) h.outerHTML = historyHTML();
     const box = $("#calResult");
     if (box) { box.innerHTML = previewHTML(); box.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+  }
+  // Günün kalemleri, ait oldukları kayıtla birlikte (adım: sadece en son yazılan geçerli)
+  function dayItems(k) {
+    const list = [...entriesOf(k)].sort((a, b) => (a.time || "").localeCompare(b.time || "") || a.ts - b.ts);
+    const foods = list.flatMap((e) => e.foods.map((f, i) => ({ ...f, eid: e.id, i, time: e.time })));
+    const acts = list.flatMap((e) => e.acts.map((a, i) => ({ ...a, eid: e.id, i, ts: e.ts })));
+    const steps = acts.filter((a) => a.steps).sort((a, b) => a.ts - b.ts);
+    return { foods, acts: [...acts.filter((a) => !a.steps), ...steps.slice(-1)] };
+  }
+  let addOpen = null; // Kalori açığı kartında açık olan "+ Ekle" kutusu: "food" | "act"
+  function addRowHTML(kind) {
+    return addOpen === kind
+      ? `<div class="add-row"><input id="addItemText" type="text" placeholder="${kind === "food" ? "Örn: 1 hamburger" : "Örn: 20 dk yürüyüş"}" enterkeyhint="done">
+          <button class="btn primary" data-add-go="${kind}">Ekle</button><button class="icon-btn" data-add-cancel aria-label="Vazgeç">${icon("x")}</button></div>`
+      : `<button class="linkbtn add-btn" data-add-open="${kind}">+ Ekle</button>`;
   }
   function resultHTML(r, k) {
     const def = r.deficit;
@@ -1598,10 +1613,12 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       </div>
       ${r.note ? `<p class="cal-note">${icon("sparkle")} ${esc(r.note)}</p>` : ""}
       <h3 class="cal-h">Yediklerin</h3>
-      ${(r.entries ? r.entries.flatMap((e) => e.foods.map((f) => ({ ...f, time: e.time }))) : r.foods).map((f) => `<div class="cal-line"><span>${f.time ? `<small class="muted">${esc(f.time)}</small> ` : ""}${esc(f.name)}</span><b>${fmt(f.kcal)}</b></div>`).join("") || `<p class="muted small">Yemek yazılmamış.</p>`}
+      ${(() => { const it = dayItems(k || calDate); return (it.foods.map((f) => `<div class="cal-line"><span>${f.time && f.time !== "gün sonu" ? `<small class="muted">${esc(f.time)}</small> ` : ""}${esc(f.name)}</span><b>${fmt(f.kcal)}</b><button class="icon-btn item-del" data-item-del="${esc(f.eid)}|f|${f.i}" aria-label="Sil">${icon("x")}</button></div>`).join("") || `<p class="muted small">Yemek yazılmamış.</p>`) + addRowHTML("food"); })()}
       <h3 class="cal-h">Yaktıkların</h3>
       <div class="cal-line"><span>Vücudun günlük temel yakımı <small class="muted">(nefes, sindirim, oturma)</small></span><b>${fmt(r.base)}</b></div>
-      ${r.acts.map((a) => `<div class="cal-line"><span>${esc(a.name)}</span><b>${fmt(a.kcal)}</b></div>`).join("")}
+      ${dayItems(k || calDate).acts.map((a) => `<div class="cal-line"><span>${esc(a.name)}</span><b>${fmt(a.kcal)}</b><button class="icon-btn item-del" data-item-del="${esc(a.eid)}|a|${a.i}" aria-label="Sil">${icon("x")}</button></div>`).join("")}
+      ${addRowHTML("act")}
+      ${pendingQ.some((x) => x.k === (k || calDate) && !x.err) ? `<p class="small typing" style="margin:8px 0 0">${icon("sparkle")} hesaplanıyor…</p>` : ""}
       <p class="muted small" style="margin:12px 0 0">Tahmindir, ±%15 sapabilir. Eğilimi takip et: haftalık ~7.700 kcal açık ≈ 1 kg yağ.</p>
     </div>`;
   }
@@ -1893,12 +1910,40 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       return;
     }
     if (t.dataset.calDay) { showPreview(t.dataset.calDay); return; }
+    if (t.dataset.addOpen) { addOpen = t.dataset.addOpen; $("#calResult").innerHTML = previewHTML(); $("#addItemText")?.focus(); return; }
+    if (t.dataset.addCancel != null) { addOpen = null; $("#calResult").innerHTML = previewHTML(); return; }
+    if (t.dataset.addGo) {
+      const text = $("#addItemText").value.trim();
+      if (text.length < 2) { $("#addItemText").focus(); return; }
+      const k = previewKey();
+      pendingQ.push({ id: Date.now().toString(36), k, text, time: k === iso(today) ? hhmmNow() : "—" });
+      savePending();
+      addOpen = null;
+      renderCal(); restoreDrafts();
+      processQueue();
+      return;
+    }
+    if (t.dataset.itemDel) {
+      if (!t.dataset.confirm) { t.dataset.confirm = "1"; t.classList.add("confirm"); t.title = "Silmek için tekrar bas"; return; }
+      const [eid, type, idx] = t.dataset.itemDel.split("|");
+      const k = previewKey();
+      const list = entriesOf(k).map((e) => ({ ...e, foods: [...e.foods], acts: [...e.acts] }));
+      const e = list.find((x) => x.id === eid);
+      if (!e) return;
+      (type === "f" ? e.foods : e.acts).splice(+idx, 1);
+      const rest = list.filter((x) => x.foods.length || x.acts.length);
+      if (rest.length) cal[k] = dayFromEntries(rest, cal[k]); else delete cal[k];
+      saveCalDay(k);
+      const y = window.scrollY; renderCal(); restoreDrafts(); window.scrollTo(0, y);
+      return;
+    }
     if (t.dataset.histWeek) { histWeek = Math.min(0, histWeek + +t.dataset.histWeek); $("#histCard").outerHTML = historyHTML(); return; }
     if (t.dataset.previewClose != null) { showPreview(calDate); return; }
     if (t.id === "goToday") { const y = window.scrollY; calDate = iso(today); previewDay = null; renderCal(); restoreDrafts(); window.scrollTo(0, y); return; }
   });
   $("#view-cal").addEventListener("keydown", (ev) => {
     if (ev.target.id === "calText" && ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); $("#calGo")?.click(); }
+    if (ev.target.id === "addItemText" && ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); $("[data-add-go]")?.click(); }
   });
   $("#view-cal").addEventListener("change", async (ev) => {
     if (ev.target.id === "calDate" && ev.target.value) { calDate = ev.target.value > iso(today) ? iso(today) : ev.target.value; previewDay = null; renderCal(); }
