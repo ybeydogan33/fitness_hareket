@@ -526,3 +526,23 @@ span.muted .linkbtn { display: inline; padding: 0; font-size: inherit; }
 .login-form input { height: 46px; padding: 0 14px; background: var(--bg); color: var(--text); border: 1px solid var(--line-2); border-radius: var(--r-sm); font: inherit; font-size: 15px; }
 .login-form input:focus { outline: none; border-color: var(--accent); }
 .card-note { margin-top: 10px; padding: 12px; border-radius: var(--r-sm); background: var(--accent-soft); border: 1px solid rgba(200, 245, 74, .25); font-size: 13.5px; }
+.entry.pending .entry-time { color: var(--muted); }
+.entry.pending .entry-body > div:first-child { color: var(--muted); }
+
+/* ============ Kas şeması ============ */
+.body-map { display: flex; align-items: center; gap: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.body-figs { display: flex; gap: 6px; flex: none; }
+.body-figs figure { margin: 0; display: grid; justify-items: center; gap: 2px; }
+.body-figs svg { width: 84px; height: auto; display: block; }
+.body-figs svg g { stroke: #1d2128; stroke-width: .7; }
+@media (min-width: 560px) { .body-figs svg { width: 100px; } }
+.body-figs figcaption { font-size: 10.5px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+.m-base { fill: #30353f; }
+.m { fill: #3a404b; }
+.m.ms { fill: rgba(200, 245, 74, .42); }
+.m.mp { fill: var(--accent); filter: drop-shadow(0 0 3px rgba(200, 245, 74, .55)); }
+.body-legend { display: grid; gap: 6px; font-size: 13px; color: #d9dee6; min-width: 0; }
+.body-legend span { display: flex; gap: 8px; align-items: baseline; }
+.body-legend i { width: 10px; height: 10px; border-radius: 3px; flex: none; transform: translateY(1px); }
+.lg-p { background: var(--accent); }
+.lg-s { background: rgba(200, 245, 74, .42); }

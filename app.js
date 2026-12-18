@@ -338,12 +338,76 @@
     const [t, rest] = splitTime(text);
     return `<div class="step"><span class="step-ico">${icon(ic)}</span><div><div class="step-label">${label}${t ? ` <span class="step-time">${esc(t)}</span>` : ""}</div><div class="step-text">${esc(rest)}</div></div></div>`;
   }
-  function targetHTML(t) {
-    if (!t) return "";
+  // ---------- Kas şeması (önden / arkadan) ----------
+  // Kodlar: ch göğüs · fd ön omuz · sd yan omuz · rd arka omuz · tr trapez · bi pazı · tri arka kol · fa önkol
+  // ab karın · ob yan karın · la kanat · mb sırt ortası · lb bel · gl kalça · qu ön bacak · ha arka bacak · ad iç bacak · abd dış kalça · ca baldır
+  const MUS_TR = { ch: "göğüs", fd: "ön omuz", sd: "yan omuz", rd: "arka omuz", tr: "trapez", bi: "pazı", tri: "arka kol", fa: "önkol", ab: "karın", ob: "yan karın", la: "kanat (sırt yanları)", mb: "sırt ortası", lb: "bel", gl: "kalça", qu: "ön bacak", ha: "arka bacak", ad: "iç bacak", abd: "dış kalça", ca: "baldır" };
+  // Her kas: [kod, svg şekli (sol taraf), sağa aynalansın mı]
+  const FRONT = [
+    ["tr", '<path d="M45 30 L35 37 L45 37 Z"/><path d="M55 30 L65 37 L55 37 Z"/>'],
+    ["sd", '<ellipse cx="27" cy="45" rx="4.5" ry="8"/><ellipse cx="73" cy="45" rx="4.5" ry="8"/>'],
+    ["fd", '<ellipse cx="34" cy="42" rx="5.5" ry="7.5"/><ellipse cx="66" cy="42" rx="5.5" ry="7.5"/>'],
+    ["ch", '<path d="M49 37 L39 38 Q34 46 37 54 Q44 58 49 55 Z"/><path d="M51 37 L61 38 Q66 46 63 54 Q56 58 51 55 Z"/>'],
+    ["bi", '<ellipse cx="28" cy="63" rx="5" ry="10"/><ellipse cx="72" cy="63" rx="5" ry="10"/>'],
+    ["fa", '<ellipse cx="25.5" cy="86" rx="4.3" ry="12"/><ellipse cx="74.5" cy="86" rx="4.3" ry="12"/>'],
+    ["ab", '<rect x="44" y="58" width="12" height="33" rx="3"/>'],
+    ["ob", '<path d="M38 57 L43 58 L43 92 L39.5 89 Q35.5 74 38 57 Z"/><path d="M62 57 L57 58 L57 92 L60.5 89 Q64.5 74 62 57 Z"/>'],
+    ["abd", '<ellipse cx="37.5" cy="107" rx="3.5" ry="7"/><ellipse cx="62.5" cy="107" rx="3.5" ry="7"/>'],
+    ["qu", '<ellipse cx="43" cy="129" rx="7" ry="21"/><ellipse cx="57" cy="129" rx="7" ry="21"/>'],
+    ["ad", '<ellipse cx="48.6" cy="117" rx="2.4" ry="11"/><ellipse cx="51.4" cy="117" rx="2.4" ry="11"/>'],
+    ["ca", '<ellipse cx="43" cy="174" rx="5" ry="15"/><ellipse cx="57" cy="174" rx="5" ry="15"/>'],
+  ];
+  const BACK = [
+    ["tr", '<path d="M50 28 L36 38 L44 44 L50 57 L56 44 L64 38 Z"/>'],
+    ["sd", '<ellipse cx="24.5" cy="46" rx="3.5" ry="7"/><ellipse cx="75.5" cy="46" rx="3.5" ry="7"/>'],
+    ["rd", '<ellipse cx="30.5" cy="43" rx="6" ry="8"/><ellipse cx="69.5" cy="43" rx="6" ry="8"/>'],
+    ["tri", '<ellipse cx="28" cy="63" rx="5" ry="10"/><ellipse cx="72" cy="63" rx="5" ry="10"/>'],
+    ["fa", '<ellipse cx="25.5" cy="86" rx="4.3" ry="12"/><ellipse cx="74.5" cy="86" rx="4.3" ry="12"/>'],
+    ["la", '<path d="M37 47 L45 50 L47.5 82 L41 78 Q35 64 37 47 Z"/><path d="M63 47 L55 50 L52.5 82 L59 78 Q65 64 63 47 Z"/>'],
+    ["mb", '<rect x="46" y="56" width="8" height="15" rx="2"/>'],
+    ["lb", '<rect x="44.5" y="73" width="11" height="18" rx="3"/>'],
+    ["gl", '<ellipse cx="44" cy="103" rx="7" ry="8.5"/><ellipse cx="56" cy="103" rx="7" ry="8.5"/>'],
+    ["ha", '<ellipse cx="43" cy="132" rx="6.5" ry="18"/><ellipse cx="57" cy="132" rx="6.5" ry="18"/>'],
+    ["ad", '<ellipse cx="48.8" cy="120" rx="2" ry="8"/><ellipse cx="51.2" cy="120" rx="2" ry="8"/>'],
+    ["ca", '<ellipse cx="43" cy="172" rx="5.5" ry="13"/><ellipse cx="57" cy="172" rx="5.5" ry="13"/>'],
+  ];
+  // Kas olmayan parçalar (baş, boyun, el, diz, ayak, leğen)
+  const BASE = '<ellipse cx="50" cy="14" rx="8.5" ry="10.5"/><rect x="45.5" y="23" width="9" height="8" rx="2"/>'
+    + '<circle cx="25" cy="102" r="3.8"/><circle cx="75" cy="102" r="3.8"/>'
+    + '<path d="M40 92 L60 92 L61 106 L39 106 Z"/>'
+    + '<circle cx="43" cy="153" r="3.6"/><circle cx="57" cy="153" r="3.6"/>'
+    + '<ellipse cx="43" cy="195" rx="5" ry="3"/><ellipse cx="57" cy="195" rx="5" ry="3"/>';
+  function figure(parts, label, p, s) {
+    const g = parts.map(([k, shape]) => `<g class="m ${p.includes(k) ? "mp" : s.includes(k) ? "ms" : ""}">${shape}</g>`).join("");
+    return `<figure><svg viewBox="0 0 100 202" role="img" aria-label="${label}"><g class="m-base">${BASE}</g>${g}</svg><figcaption>${label}</figcaption></figure>`;
+  }
+  function musclesFor(en, t) {
+    if (t && t.mus) return t.mus;
+    const id = imgFor(en);
+    return (id && typeof EX_MUS !== "undefined" && EX_MUS[id]) || "";
+  }
+  function bodyMapHTML(mus) {
+    if (!mus) return "";
+    const [ps, ss] = mus.split("|");
+    const p = (ps || "").split(",").filter(Boolean), s = (ss || "").split(",").filter(Boolean);
+    if (!p.length && !s.length) return "";
+    const back = ["rd", "tri", "la", "mb", "lb", "gl", "ha"].some((k) => p.includes(k));
+    const figs = [figure(FRONT, "Ön", p, s), figure(BACK, "Arka", p, s)];
+    return `<div class="body-map">
+      <div class="body-figs">${(back ? figs.reverse() : figs).join("")}</div>
+      <div class="body-legend">
+        <span><i class="lg-p"></i>${esc(p.map((k) => MUS_TR[k] || k).join(", "))}</span>
+        ${s.length ? `<span><i class="lg-s"></i>${esc(s.map((k) => MUS_TR[k] || k).join(", "))}</span>` : ""}
+      </div>
+    </div>`;
+  }
+  function targetHTML(t, mus) {
+    if (!t && !mus) return "";
     return `<div class="target">
-      <div class="target-row">${icon("target")}<div><span class="t-label">Çalışan bölge</span><b>${esc(t.m)}</b></div></div>
+      ${bodyMapHTML(mus)}
+      ${t ? `<div class="target-row">${icon("target")}<div><span class="t-label">Çalışan bölge</span><b>${esc(t.m)}</b></div></div>
       <div class="target-row">${icon("flame")}<div><span class="t-label">Nerede yanmalı</span>${esc(t.f)}</div></div>
-      ${t.w ? `<div class="target-warn">${esc(t.w)}</div>` : ""}
+      ${t.w ? `<div class="target-warn">${esc(t.w)}</div>` : ""}` : ""}
     </div>`;
   }
   function renderPlan() {
@@ -394,7 +458,7 @@
           <h3>${esc(ex.tr)}</h3>
           <div class="en">${esc(ex.en)}</div>
           ${ex.desc ? `<p class="ex-desc">${esc(ex.desc)}</p>` : ""}
-          ${targetHTML(targetFor(ex.en))}
+          ${(() => { const t = targetFor(ex.en); return targetHTML(t, musclesFor(ex.en, t)); })()}
           <div class="ex-foot">
             <span class="rest-time">${icon("clock")} ${i < 3 ? "75–90 sn" : "60 sn"} dinlenme</span>
             <span class="ex-actions">
@@ -569,6 +633,7 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
         const res = parseProgram(r.text || "");
         if (res.errors.length) throw new Error("Gemini'nin yazdığı program şablona uymadı (" + res.errors[0] + "). Tekrar dene ya da daha net yaz.");
         aiUndo = before;
+        clearDraft("aiEdit");
         $("#progText").value = r.text.trim() + "\n";
         for (const [en, tg] of Object.entries(r.targets || {})) if (tg && tg.m && tg.f) draftTargets[lc(en.trim())] = { m: String(tg.m), f: String(tg.f), w: String(tg.w || "") };
         if ($("#aiUndo")) $("#aiUndo").hidden = false;
@@ -1275,6 +1340,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       if (!text && !pend[kind].length) { chatMsg(kind, "Bir şey yaz ya da fotoğraf ekle.", "bad"); return; }
       busy[kind] = true;
       $("#chatText-" + kind).value = "";
+      clearDraft("chatText-" + kind);
       rerenderChat(kind, true);
       try {
         await sendMsg(kind, text);
@@ -1413,6 +1479,46 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     </div>`;
   }
 
+  // Eklenen notlar önce bekleme listesine yazılır: sekme değişse, sayfa kapansa da hesaplanmaya devam eder
+  const PENDING_KEY = "fitness-pending-entries";
+  let pendingQ = readJSON(PENDING_KEY) || [];
+  let queueRunning = false;
+  const savePending = () => localStorage.setItem(PENDING_KEY, JSON.stringify(pendingQ));
+  function refreshCal() { if (view === "cal") { renderCal(); restoreDrafts(); } }
+  async function processQueue() {
+    if (queueRunning || !gemKey()) return;
+    queueRunning = true;
+    try {
+      let item;
+      while ((item = pendingQ.find((x) => !x.err))) {
+        try {
+          const data = await askEntry(item.k, item.text);
+          if (!pendingQ.some((x) => x.id === item.id)) continue; // bu sırada vazgeçildi
+          const e = entryFrom(item.text, data, item.time);
+          cal[item.k] = dayFromEntries([...entriesOf(item.k), e], cal[item.k]);
+          saveCalDay(item.k);
+          pendingQ = pendingQ.filter((x) => x.id !== item.id);
+          savePending();
+          refreshCal();
+          const note = e.note || lastNote || (!e.foods.length && !e.acts.length ? "Bu notta yemek ya da hareket bulunamadı." : "");
+          if (note && item.k === calDate) calMsg(note, "muted");
+        } catch (err) {
+          const still = pendingQ.find((x) => x.id === item.id);
+          if (still) { still.err = errText(err); savePending(); }
+          refreshCal();
+        }
+      }
+    } finally { queueRunning = false; }
+  }
+  function pendingHTML(x) {
+    return `<div class="entry pending">
+      <span class="entry-time">${esc(x.time)}</span>
+      <div class="entry-body"><div>${esc(x.text)}</div>
+        <div class="entry-items">${x.err ? `<span class="bad">Hesaplanamadı: ${esc(x.err)}</span>` : `<span class="typing">${icon("sparkle")} hesaplanıyor…</span>`}</div></div>
+      <div class="entry-side">${x.err ? `<button class="btn sm-ghost" data-pend-retry="${esc(x.id)}">Tekrar dene</button>` : ""}
+        <button class="icon-btn" data-pend-del="${esc(x.id)}" aria-label="Vazgeç">${icon("x")}</button></div>
+    </div>`;
+  }
   function entryHTML(e) {
     const inK = e.foods.reduce((s, f) => s + f.kcal, 0), outK = e.acts.reduce((s, a) => s + a.kcal, 0);
     const items = [...e.foods.map((f) => `${esc(f.name)} <b>+${fmt(f.kcal)}</b>`), ...e.acts.map((a) => `${esc(a.name)} <b class="good">−${fmt(a.kcal)}</b>`)];
@@ -1433,7 +1539,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const isToday = calDate === iso(today);
     return `<h2>${isToday ? "Bugünün" : esc(dayLabel(calDate)) + " günün"} kaydı</h2>
       <p class="muted small">Gün içinde ne yediğini, ne yaptığını yazdıkça ekle: "10:00 2 yumurta, 1 dilim peynir", "30 dk eğimli yürüdüm", "adımım 11.000 oldu". Saat yazmazsan şu anki saat kullanılır. Gemini kalorisini hesaplar, günün toplamı aşağıda güncellenir.</p>
-      ${entries.length ? `<div class="entries">${entries.map(entryHTML).join("")}</div>` : `<p class="muted small chat-empty">${isToday ? "Bugün için henüz kayıt yok." : "Bu gün için kayıt yok."}</p>`}
+      ${(() => { const pend = pendingQ.filter((x) => x.k === calDate); return entries.length || pend.length ? `<div class="entries">${entries.map(entryHTML).join("")}${pend.map(pendingHTML).join("")}</div>` : `<p class="muted small chat-empty">${isToday ? "Bugün için henüz kayıt yok." : "Bu gün için kayıt yok."}</p>`; })()}
       ${r ? `<div class="day-total">
         <span>Alınan <b>${fmt(r.intake)}</b></span><span>Yakılan <b>${fmt(r.burn)}</b></span>
         <span>${r.deficit >= 0 ? "Açık" : "Fazla"} <b class="${r.deficit >= 0 ? "good" : "bad"}">${fmt(Math.abs(r.deficit))}</b></span>
@@ -1561,23 +1667,23 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     if (t.id === "calGo") {
       const text = $("#calText").value.trim();
       if (text.length < 3) { calMsg("Ne yediğini ya da ne yaptığını yaz.", "bad"); return; }
-      t.disabled = true;
-      calMsg("Gemini hesaplıyor…");
       const k = calDate;
-      try {
-        const data = await askEntry(k, text);
-        const e = entryFrom(text, data, k === iso(today) ? hhmmNow() : "—");
-        cal[k] = dayFromEntries([...entriesOf(k), e], cal[k]);
-        saveCalDay(k);
-        renderCal();
-        $("#calText")?.focus();
-        if (e.note) calMsg(e.note, "muted");
-        else if (lastNote) calMsg(lastNote, "muted");
-        else if (!e.foods.length && !e.acts.length) calMsg("Bu notta yemek ya da hareket bulunamadı.", "muted");
-      } catch (err) {
-        t.disabled = false;
-        calMsg("Eklenemedi: " + errText(err) + ". Yazdığın kutuda duruyor, sonra tekrar dene.", "bad");
-      }
+      pendingQ.push({ id: Date.now().toString(36), k, text, time: k === iso(today) ? hhmmNow() : "—" });
+      savePending();
+      clearDraft("calText");
+      renderCal();
+      $("#calText")?.focus();
+      processQueue();
+      return;
+    }
+    if (t.dataset.pendRetry) {
+      const x = pendingQ.find((y) => y.id === t.dataset.pendRetry);
+      if (x) { delete x.err; savePending(); renderCal(); restoreDrafts(); processQueue(); }
+      return;
+    }
+    if (t.dataset.pendDel) {
+      pendingQ = pendingQ.filter((y) => y.id !== t.dataset.pendDel);
+      savePending(); renderCal(); restoreDrafts();
       return;
     }
     if (t.dataset.entryDel) {
@@ -1746,6 +1852,20 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     if (go) { showView(go.dataset.goto); renderAll(); window.scrollTo({ top: 0 }); }
   });
 
+  // ---------- Taslaklar: yazılıp gönderilmemiş metinler sekme değişince kaybolmasın ----------
+  const DRAFT_KEY = "fitness-drafts";
+  let drafts = readJSON(DRAFT_KEY) || {};
+  const DRAFT_IDS = ["calText", "chatText-food", "chatText-genel", "aiEdit"];
+  document.addEventListener("input", (ev) => {
+    if (!DRAFT_IDS.includes(ev.target.id)) return;
+    drafts[ev.target.id] = ev.target.value;
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(drafts));
+  });
+  function clearDraft(id) { delete drafts[id]; localStorage.setItem(DRAFT_KEY, JSON.stringify(drafts)); }
+  function restoreDrafts() {
+    for (const id of DRAFT_IDS) { const el = $("#" + id); if (el && !el.value && drafts[id]) el.value = drafts[id]; }
+  }
+
   // ---------- Views ----------
   const VIEWS = { plan: "Antrenman", cal: "Kalori", chat: "Sohbet", edit: "Programı düzenle", settings: "Ayarlar" };
   function showView(v) {
@@ -1764,6 +1884,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   });
 
   function renderAll() {
+    queueMicrotask(restoreDrafts);
     renderTabs();
     if (view === "plan") renderPlan();
     if (view === "edit") renderEdit();
@@ -1775,7 +1896,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   showView("plan");
   renderAll();
   loadRemote();
-  syncLoad();
+  syncLoad().then(processQueue);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { loadRemote(); resync(); } });
   window.addEventListener("focus", resync);
 })();
