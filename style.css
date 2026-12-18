@@ -502,3 +502,20 @@ span.muted .linkbtn { display: inline; padding: 0; font-size: inherit; }
 .usage-table td { padding: 8px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .usage-table td small { display: block; font-size: 11px; }
 .usage-table tr.full td { color: var(--danger); }
+
+/* ============ Günün kaydı ============ */
+.entries { display: grid; gap: 2px; margin: 12px 0 6px; }
+.entry { display: grid; grid-template-columns: 48px 1fr auto; gap: 10px; align-items: start; padding: 10px 4px; border-top: 1px solid var(--line); }
+.entry:first-child { border-top: 0; }
+.entry-time { font-weight: 700; font-size: 13px; color: var(--accent); font-variant-numeric: tabular-nums; padding-top: 1px; }
+.entry-body { font-size: 14.5px; min-width: 0; }
+.entry-items { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+.entry-items b { color: var(--text); font-weight: 600; }
+.entry-note { font-size: 12.5px; color: var(--muted); font-style: italic; margin-top: 3px; }
+.entry-side { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.entry-side .icon-btn { width: 26px; height: 26px; }
+.entry-side .icon-btn .i { width: 14px; height: 14px; }
+.entry-side .icon-btn.confirm { background: rgba(255, 122, 122, .15); color: var(--danger); }
+.day-total { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 10px 12px; margin: 6px 0 4px; background: var(--surface-2); border-radius: var(--r-sm); font-size: 13.5px; color: var(--muted); }
+.day-total b { color: var(--text); font-size: 15px; font-variant-numeric: tabular-nums; }
+.day-total b.good { color: var(--accent); } .day-total b.bad { color: var(--danger); }
