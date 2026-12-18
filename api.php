@@ -11,7 +11,7 @@ if (!is_dir($base) && !@mkdir($base, 0700, true)) {
   if (!is_dir($base)) @mkdir($base, 0700, true);
   if (!is_file("$base/.htaccess")) @file_put_contents("$base/.htaccess", "Require all denied\n");
 }
-foreach (['chats', 'img'] as $d) if (!is_dir("$base/$d")) @mkdir("$base/$d", 0700, true);
+foreach (['chats', 'img', 'threads'] as $d) if (!is_dir("$base/$d")) @mkdir("$base/$d", 0700, true);
 
 function out($x, $code = 200) { http_response_code($code); echo json_encode($x, JSON_UNESCAPED_UNICODE); exit; }
 function rj($f, $def) { if (!is_file($f)) return $def; $j = json_decode(file_get_contents($f), true); return $j === null ? $def : $j; }
@@ -39,11 +39,14 @@ if ($method === 'GET' && $a === 'img') {
 if ($method === 'GET' && $a === 'load') {
   $chats = [];
   foreach (glob("$base/chats/*.json") ?: [] as $f) $chats[basename($f, '.json')] = rj($f, []);
+  $threads = [];
+  foreach (glob("$base/threads/*.json") ?: [] as $f) { $t = rj($f, null); if (is_array($t)) $threads[basename($f, '.json')] = $t; }
   out([
     'ok' => 1,
     'profile' => rj("$base/profile.json", null),
     'cal' => (object) rj("$base/cal.json", []),
     'chats' => (object) $chats,
+    'threads' => (object) $threads,
   ]);
 }
 
@@ -73,6 +76,13 @@ switch ($a) {
     $f = "$base/chats/$d.json";
     if (!$in['messages']) { @unlink($f); out(['ok' => 1]); }
     wj($f, array_values($in['messages']));
+    out(['ok' => 1]);
+
+  case 'thread':
+    // Sohbet (konuşma): { id, kind, created, msgs: [...] }
+    $t = $in['thread'] ?? null;
+    if (!is_array($t) || !preg_match('/^[a-z0-9-]{3,40}$/', $t['id'] ?? '') || !is_array($t['msgs'] ?? null)) out(['e' => 'thread'], 400);
+    wj("$base/threads/{$t['id']}.json", $t);
     out(['ok' => 1]);
 
   case 'img':

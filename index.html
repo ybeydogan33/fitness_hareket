@@ -13,9 +13,9 @@
   <nav class="tabbar" aria-label="Menü">
     <button data-view="plan" data-icon="calendar" class="active"><span>Program</span></button>
     <button data-view="cal" data-icon="flame"><span>Kalori</span></button>
+    <button data-view="chat" data-icon="chat"><span>Sohbet</span></button>
     <button data-view="edit" data-icon="pencil"><span>Düzenle</span></button>
     <button data-view="settings" data-icon="gear"><span>Ayarlar</span></button>
-    <button data-view="rules" data-icon="info"><span>Bilgi</span></button>
   </nav>
 
   <header class="appbar">
@@ -34,8 +34,9 @@
     <section id="view-plan"></section>
     <section id="view-cal" hidden></section>
     <section id="view-edit" hidden></section>
+    <section id="view-chat" hidden></section>
     <section id="view-settings" hidden></section>
-    <section id="view-rules" hidden>
+    <template id="rulesTpl">
       <div class="card">
         <h2>Kısa kurallar</h2>
         <ul class="rules">
@@ -49,10 +50,11 @@
           <li>Bugünün günü otomatik açılır; hareketler yapılış sırasıyla alt alta listelenir.</li>
           <li>Her hareketin altında <b>çalışan bölge</b> ve <b>nerede yanma hissetmen gerektiği</b> yazar. Başka yerde hissediyorsan altındaki ipucuna bak, gerekirse ağırlığı azalt.</li>
           <li><b>Kalori</b> sekmesinde gün sonunda adımını, sporunu ve yediklerini yaz; Gemini yaklaşık kalori açığını hesaplar. Her gün tarihiyle kaydedilir; grafikte hangi gün kaç açıkla bittiğini görürsün.</li>
-          <li><b>Ne yesem?</b> her güne ait bir sohbet: seçenekleri yaz ya da menü/raf ekran görüntüsü ekle, en iyisini ve kaç tabak, kaç kase yemen gerektiğini söyler. Sonra sohbete devam edebilirsin ("peki pilavı hiç yemesem?").</li>
+          <li><b>Ne yesem?</b> seçenekleri yaz ya da menü/raf ekran görüntüsü ekle: en iyisini ve kaç tabak, kaç kase yemen gerektiğini söyler, sonra sohbete devam edebilirsin ("peki pilavı hiç yemesem?").</li>
           <li>Gemini kullanan her kutunun altında <b>Sitede (API) | Gem ile (Pro)</b> seçici var. "Sitede" seçiliyse cevap sitede gelir ve kaydedilir (Ayarlar'dan Gemini API anahtarı gerekir). "Gem ile" seçiliyse bilgi kopyalanır, Gemini Pro hesabınla açılır. Seçimin hatırlanır.</li>
           <li><b>Gemini'de sor</b> düğmesi o günün bilgisini kopyalayıp Gemini'yi açar: Pro hesabınla yazarsın, sohbetler Gemini'nin geçmişinde kalır. Ayarlar sekmesinden bir kere kendi Gem'ini kur. Gün sonunda Gem'e "gün sonu" yaz, çıkan listeyi "nasıl geçti?" kutusuna yapıştırıp Hesapla'ya bas.</li>
-          <li>Kalori sekmesinin üstündeki gün seçiciyle eski günlere dön: o günün sohbeti, fotoğrafları ve gün sonu kaydı orada durur, sohbete kaldığın yerden devam edebilirsin.</li>
+          <li><b>Sohbet</b> sekmesinde her şeyi sorabilirsin (dizim ağrıyor, antrenman, ya da başka konular). "Ne yesem?" ve Sohbet tek bir konuşma olarak günlerce devam eder, mesajlar tarihli kaydedilir. <b>Yeni sohbet</b> hafızayı sıfırlar, eski konuşma <b>Geçmiş</b>'te kalır.</li>
+          <li>Kalori sekmesinin üstündeki gün seçiciyle eski günlerin gün sonu kayıtlarına dön. Sohbet mesajları da tarihli; Geçmiş'ten eski konuşmaları açıp devam edebilirsin.</li>
           <li>Profil, gün sonu kayıtları, sohbetler ve fotoğraflar sunucuda saklanır: telefon ve bilgisayarda aynı görünür, tarayıcı temizlense de silinmez. Gemini anahtarı ise her cihazda bir kere girilir.</li>
           <li>Görsele dokununca animasyon durur/başlar. "Video" YouTube'da hareketin anlatımını arar.</li>
           <li>Off gününü değiştirmek için günlerin altındaki <b>Değiştir</b>'e bas. Seçim o hafta için geçerli, sonraki haftalar da sen değiştirene kadar aynı kalır. Diğer günler sırayla kayar.</li>
@@ -61,7 +63,7 @@
         </ul>
       </div>
       <p class="muted small credit">Hareket görselleri: <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">free-exercise-db</a> (Unlicense). Görsel ile senin planındaki varyasyon küçük farklar gösterebilir; açıklamayı esas al.</p>
-    </section>
+    </template>
   </main>
   <div id="sheet" class="sheet" hidden></div>
   <div id="lightbox" class="lightbox" hidden></div>

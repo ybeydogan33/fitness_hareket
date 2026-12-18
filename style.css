@@ -470,3 +470,26 @@ span.muted .linkbtn { display: inline; padding: 0; font-size: inherit; }
   .tabbar button { flex-direction: column; gap: 2px; height: 48px; font-size: 11px; border-radius: 10px; }
   .tabbar button .i { width: 19px; height: 19px; }
 }
+
+/* ============ Sohbet kartı ============ */
+.chat-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.chat-top h2 { margin: 0; }
+.chat-top-btns { display: flex; gap: 6px; }
+.btn.sm-ghost { padding: 6px 10px; font-size: 12.5px; border-radius: 999px; background: none; color: var(--muted); }
+.btn.sm-ghost .i { width: 14px; height: 14px; }
+.thread-list { margin: 10px 0 4px; display: grid; gap: 4px; padding: 6px; background: var(--bg); border-radius: var(--r-md); border: 1px solid var(--line); }
+.thread-row { display: flex; justify-content: space-between; gap: 10px; padding: 9px 10px; border-radius: 10px; text-align: left; font-weight: 600; font-size: 14px; }
+.thread-row:hover { background: var(--surface-2); }
+.thread-row.active { background: var(--accent-soft); color: var(--accent); }
+.chat-card .chat { max-height: 62vh; overflow-y: auto; padding-right: 2px; }
+.chat-day { display: flex; align-items: center; gap: 10px; margin: 6px 0 2px; color: var(--faint); font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.chat-day::before, .chat-day::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.chat-more { justify-self: center; font-size: 12.5px; }
+.ai-text { background: var(--surface-2); border-radius: 18px 18px 18px 4px; padding: 10px 14px; font-size: 14.5px; color: #dde2ea; max-width: 92%; }
+.ai-text p { margin: 0 0 8px; } .ai-text p:last-child { margin-bottom: 0; }
+.ai-text ul { margin: 4px 0 8px; padding-left: 18px; } .ai-text li { margin-bottom: 4px; }
+.chat-input { width: 100%; margin-top: 10px; background: var(--bg); color: var(--text); border: 1px solid var(--line-2); border-radius: var(--r-md); padding: 12px; font: inherit; font-size: 14.5px; line-height: 1.5; resize: vertical; }
+.chat-input:focus { outline: none; border-color: var(--accent); }
+.gem-chat-link { margin-top: 10px; background: var(--surface-2); border-radius: var(--r-md); padding: 10px 12px; }
+.gem-chat-link summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.gem-chat-link p { margin: 8px 0; }

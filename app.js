@@ -255,6 +255,7 @@
     flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
     sparkle: '<path d="M12 3l1.9 5.8L20 10l-6.1 1.2L12 17l-1.9-5.8L4 10l6.1-1.2z"/>',
     gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+    chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
     plate: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/>',
     trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
   };
@@ -459,7 +460,7 @@ Sadece şu JSON'u döndür:
       <textarea id="aiEdit" rows="3" placeholder="Örn: Salı günü dips makinesi yerine başka bir arka kol hareketi koy.&#10;Off günü Pazar olsun, Cuma göğüs yapayım.&#10;Omuz gününe 1 karın hareketi daha ekle, hepsi makinede olsun.">${esc(txt)}</textarea>
       <div class="btn-row ai-actions">
         ${gem
-          ? `<a class="btn primary" id="aiGem" href="${esc(gemLink())}" target="_blank" rel="noopener">${icon("sparkle")} Gem'de değiştir</a>`
+          ? `<a class="btn primary" id="aiGem" href="${esc(gemLink(null))}" target="_blank" rel="noopener">${icon("sparkle")} Gem'de değiştir</a>`
           : `<button class="btn primary" id="aiGo">${icon("sparkle")} Değiştir</button>
              <button class="btn" id="aiUndo" ${aiUndo == null ? "hidden" : ""}>Geri al</button>`}
       </div>
@@ -683,13 +684,22 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
   // ---------- Kalori (gün sonu raporu, günlük sohbet; Gemini ile) ----------
   const PROFILE_KEY = "fitness-profile-v1";   // { sex, age, height, weight, goal }
   const CAL_KEY = "fitness-cal-v1";           // { "2026-12-18": { text, foods, acts, intake, burn, base, deficit, note, u } }
-  const CHAT_KEY = "fitness-chat-v1";         // { "2026-12-18": [ {r:"u", t, meal, imgs:[id|dataURL], ts}, {r:"m", d:{answer,options,tip}, ts} ] }
+  const CHAT_KEY = "fitness-chat-v1";         // eski: güne göre sohbetler (konuşmalara taşınır)
+  const THREAD_KEY = "fitness-threads-v1";    // { id: { id, kind: "food"|"genel", created, msgs: [ {r:"u", t, meal?, imgs, ts} | {r:"m", d|x, ts} ] } }
+  const ACTIVE_KEY = "fitness-active-thread"; // { food: id, genel: id }
   const GEM_KEY = "fitness-gemini-key";
   const GEM_MODEL_KEY = "fitness-gemini-model";
   const GEM_MODELS = ["gemini-flash-latest", "gemini-2.5-flash"];
   let profile = readJSON(PROFILE_KEY) || {};
   let cal = readJSON(CAL_KEY) || {};
-  let chats = readJSON(CHAT_KEY) || {};
+  let threads = readJSON(THREAD_KEY) || {};
+  // Eski güne göre sohbetleri tek bir "Ne yesem?" konuşmasına taşı
+  function migrateChats(old) {
+    const msgs = Object.values(old || {}).flat().filter((m) => m && m.ts).sort((a, b) => a.ts - b.ts);
+    if (!msgs.length) return null;
+    return { id: "food-eski", kind: "food", created: msgs[0].ts, msgs };
+  }
+  if (!Object.keys(threads).length) { const mt = migrateChats(readJSON(CHAT_KEY)); if (mt) threads[mt.id] = mt; }
   let calDate = iso(today);
   const gemKey = () => localStorage.getItem(GEM_KEY);
   const n0 = (x) => Math.round(+x || 0);
@@ -716,7 +726,7 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
   const keepLocal = () => {
     localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
     localStorage.setItem(CAL_KEY, JSON.stringify(cal));
-    try { localStorage.setItem(CHAT_KEY, JSON.stringify(chats)); } catch { /* görseller sığmazsa sadece sunucuda kalır */ }
+    try { localStorage.setItem(THREAD_KEY, JSON.stringify(threads)); } catch { /* görseller sığmazsa sadece sunucuda kalır */ }
   };
   function push(a, body) {
     keepLocal();
@@ -725,7 +735,7 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
   }
   const saveProfile = () => push("profile", { profile });
   const saveCalDay = (k) => push("calday", { date: k, day: cal[k] || null });
-  const saveChat = (k) => push("chat", { date: k, messages: chats[k] || [] });
+  const saveThread = (id) => push("thread", { thread: threads[id] });
   async function syncLoad() {
     try {
       const d = await api("load");
@@ -735,12 +745,17 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
       const sc = d.cal || {};
       for (const [k, v] of Object.entries(cal)) if (!sc[k] || (sc[k].u || 0) < (v.u || 0)) { sc[k] = v; api("calday", { date: k, day: v }).catch(() => {}); }
       cal = sc;
-      const sch = d.chats || {};
-      for (const [k, v] of Object.entries(chats)) if (!sch[k] && v.length && !v.some((m) => (m.imgs || []).some((x) => x.startsWith("data:")))) { sch[k] = v; api("chat", { date: k, messages: v }).catch(() => {}); }
-      chats = sch;
+      const st = d.threads || {};
+      if (!Object.keys(st).length) { const mt = migrateChats(d.chats); if (mt) { st[mt.id] = mt; api("thread", { thread: mt }).catch(() => {}); } }
+      // Bu cihazda olup sunucuda olmayan ya da daha uzun olan konuşmaları sunucuya yaz (yerel görseller hariç)
+      for (const [id, t] of Object.entries(threads)) {
+        if ((!st[id] || st[id].msgs.length < t.msgs.length) && !t.msgs.some((m) => (m.imgs || []).some((x) => x.startsWith("data:")))) { st[id] = t; api("thread", { thread: t }).catch(() => {}); }
+      }
+      threads = st;
       keepLocal();
     } catch { server = false; }
     if (view === "cal") renderCal();
+    if (view === "chat") renderChatView();
   }
   const imgURL = (x) => (x.startsWith("data:") ? x : "api.php?a=img&id=" + x);
   function renderSync() {
@@ -763,7 +778,7 @@ Sadece şu JSON'u döndür:
 
   const gemModels = () => { const m = localStorage.getItem(GEM_MODEL_KEY); return m ? [m, ...GEM_MODELS.filter((x) => x !== m)] : GEM_MODELS; };
   // parts: tek kullanıcı mesajı; ya da contents: [{role, parts}] (sohbet)
-  async function gemini(sys, parts, temperature = 0.2, contents = null) {
+  async function gemini(sys, parts, temperature = 0.2, contents = null, json = true) {
     let lastErr = null;
     for (const model of gemModels()) {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
@@ -772,7 +787,7 @@ Sadece şu JSON'u döndür:
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: sys }] },
           contents: contents || [{ role: "user", parts }],
-          generationConfig: { responseMimeType: "application/json", temperature },
+          generationConfig: json ? { responseMimeType: "application/json", temperature } : { temperature },
         }),
       });
       if (r.status === 404) { lastErr = new Error("Model bulunamadı"); continue; }
@@ -786,33 +801,67 @@ Sadece şu JSON'u döndür:
         throw new Error(m || "Gemini hatası " + r.status);
       }
       const out = (j.candidates?.[0]?.content?.parts || []).map((x) => x.text || "").join("");
+      if (!json) { if (!out.trim()) throw new Error("Boş cevap geldi, tekrar dene"); return out; }
       return JSON.parse(out.replace(/^```(?:json)?\s*|\s*```$/g, ""));
     }
     throw lastErr || new Error("Gemini'ye ulaşılamadı");
   }
   const profileLine = () => `Profil: ${profile.sex === "e" ? "Erkek" : "Kadın"}, ${profile.age} yaş, ${profile.height} cm, ${profile.weight} kg. Hiç hareket etmeden günlük yakımı ~${fmt(baseBurn(profile))} kcal.`;
   function askGemini(text) {
-    const talk = (chats[calDate] || []).filter((m) => m.r === "u" && m.t).map((m) => `- ${m.meal ? m.meal + ": " : ""}${m.t}`).join("\n");
+    const talk = msgsOn(calDate, "food").filter((m) => m.t).map((m) => `- ${m.meal ? m.meal + ": " : ""}${m.t}`).join("\n");
     return gemini(SYS, [{ text: `${profileLine()}\nTarih: ${calDate}.\nGün sonu anlatımı:\n${text}${talk ? `\n\n(Bilgi: gün içinde "Ne yesem?" sohbetinde şunları yazmıştı, anlatımda eksik kalan yemek varsa dikkate al ama iki kere sayma:\n${talk})` : ""}` }]);
   }
 
-  // ---------- Ne yesem? (günlük sohbet) ----------
+  // ---------- Sohbetler ----------
+  // Her tür ("food": Ne yesem?, "genel": Sohbet) için kesintisiz tek bir konuşma; mesajlar tarihli saklanır.
+  // "Yeni sohbet" hafızayı sıfırlar: yeni konuşma başlar, eskiler Geçmiş'te kalır.
+  const KINDS = {
+    food: { title: "Ne yesem?", mode: "ask" },
+    genel: { title: "Sohbet", mode: "genel" },
+  };
+  const MEMORY = 40; // Gemini'ye giden son mesaj sayısı
   const MEALS = ["Kahvaltı", "Öğle", "Akşam", "Ara öğün"];
   const mealNow = () => { const h = new Date().getHours(); return h < 11 ? "Kahvaltı" : h < 16 ? "Öğle" : h < 22 ? "Akşam" : "Ara öğün"; };
   let askMeal = mealNow();
-  let askImgs = [];      // eklenmiş, henüz gönderilmemiş: [{ mime, data (base64), url }]
-  let askBusy = false;
-  const ASK_SYS = `Sen kilo vermeye çalışan, ağırlık antrenmanı yapan birine yemek seçiminde yardım eden bir beslenme asistanısın. Kullanıcıyla o güne ait bir sohbet içindesin; önceki mesajları hatırla ve ona göre devam et. Kullanıcı Türkçe yazar; bazen menü, market rafı, yemek uygulaması ya da tabak ekran görüntüsü/fotoğrafı yollar.
+  const pend = { food: [], genel: [] };       // eklenmiş, henüz gönderilmemiş görseller: [{ mime, data, url }]
+  const busy = { food: false, genel: false };
+  const showAll = { food: false, genel: false };
+  const histOpen = { food: false, genel: false };
+  let active = readJSON(ACTIVE_KEY) || {};
+
+  const msgDay = (m) => iso(new Date(m.ts));
+  const threadsOf = (kind) => Object.values(threads).filter((t) => t.kind === kind).sort((a, b) => b.created - a.created);
+  function activeThread(kind, create) {
+    let t = threads[active[kind]];
+    if (!t || t.kind !== kind) t = threadsOf(kind)[0];
+    if (!t && create) {
+      t = { id: `${kind}-${Date.now().toString(36)}`, kind, created: Date.now(), msgs: [] };
+      threads[t.id] = t;
+    }
+    if (t && active[kind] !== t.id) { active[kind] = t.id; localStorage.setItem(ACTIVE_KEY, JSON.stringify(active)); }
+    return t || null;
+  }
+  // Bir günde yazılan kullanıcı mesajları (tüm konuşmalardan)
+  const msgsOn = (d, kind) => Object.values(threads).filter((t) => !kind || t.kind === kind)
+    .flatMap((t) => t.msgs).filter((m) => m.r === "u" && msgDay(m) === d).sort((a, b) => a.ts - b.ts);
+
+  const SYS_FOOD = `Sen kilo vermeye çalışan, ağırlık antrenmanı yapan birine yemek seçiminde yardım eden bir beslenme asistanısın. Kullanıcıyla günlerce süren tek bir sohbet içindesin: her mesajın başında [tarih saat · öğün] yazar, önceki mesajları hatırla. Her gün yeni bir kalori bütçesi başlar. Kullanıcı Türkçe yazar; bazen menü, market rafı, yemek uygulaması ya da tabak ekran görüntüsü/fotoğrafı yollar.
 Kurallar:
 - Görseldeki ya da yazılan seçenekleri tek tek değerlendir. Seçenek yoksa ve "ne yesem / ne kadar yesem" diye soruyorsa, Türkiye'de kolay bulunan, ev yemeği ağırlıklı 3-4 öneri sen üret.
 - Her seçenek için NE KADAR yemesi gerektiğini somut ölç: "1 tabak (~250 g)", "yarım kase", "1 kepçe", "2 ince dilim ekmek", "1 avuç" gibi. Garnitür, ekmek, yoğurt, salata, içecek dahil öğünün tamamını yaz.
-- Kalori açığı hedefini ve günün kalan bütçesini gözet; sohbette "şunu yedim" dediklerini de bütçeden düş. Proteini yüksek, doyurucu, yağı/şekeri makul olanı öne çıkar. Yasaklama yapma, gerekirse porsiyonu küçült.
+- Kalori açığı hedefini ve O GÜNÜN kalan bütçesini gözet; aynı gün içinde "şunu yedim" dediklerini bütçeden düş. Proteini yüksek, doyurucu, yağı/şekeri makul olanı öne çıkar. Yasaklama yapma, gerekirse porsiyonu küçült.
 - Seçenekleri en iyiden kötüye sırala. verdict sadece şunlardan biri: "en iyi", "olur", "az ye", "kaçın".
 - Takip sorusunda (ör. "peki pilavı hiç yemesem?", "tatlı yiyebilir miyim?") seçenek listesi gerekmiyorsa options boş olabilir; answer'da net cevap ver (en fazla 5-6 cümle).
 - Kalori ve protein tahminleri Türkiye'deki tipik porsiyonlara göre makul olsun.
-- Bağlamda önceki günlerin özeti varsa, işe yarıyorsa kısaca değin (ör. "dün açık iyiydi", "dün tatlı yemiştin, bugün biraz dikkat"). Her mesajda tekrar etme, suçlayıcı olma.
+- Önceki günler hakkında bilgi işe yarıyorsa kısaca değin (ör. "dün açık iyiydi", "dün tatlı yemiştin, bugün biraz dikkat"). Her mesajda tekrar etme, suçlayıcı olma.
 Sadece şu JSON'u döndür:
 {"answer":"net cevap","options":[{"name":"...","portion":"...","kcal":0,"protein":0,"verdict":"en iyi","why":"kısa sebep"}],"tip":"kısa ek öneri (yoksa boş)"}`;
+
+  const SYS_GENEL = `Sen kullanıcının kişisel asistanısın; her konuda sohbet edebilirsin (spor, sağlık, beslenme, günlük hayat, ders, teknoloji, ne olursa). Kullanıcıyla günlerce süren tek bir sohbet içindesin: her mesajın başında [tarih saat] yazar, önceki mesajları hatırla.
+- Türkçe, samimi ve net konuş. Gerektiği kadar uzun yaz; kısa soruya kısa cevap ver.
+- Biçim: düz metin; gerekirse **kalın** ve "- " ile başlayan maddeler kullan. Başlık (#) ve tablo kullanma.
+- Spor/sağlık sorularında kullanıcının bilgilerini (aşağıda) dikkate al. Dizinden rahatsız; dizi zorlamayan öneriler ver.
+- Ağrı, sakatlık, ilaç gibi konularda genel ve güvenli bilgi ver; teşhis koyma. Ağrı şiddetliyse, şişlik/kilitlenme/basamayacak durum varsa ya da birkaç günde geçmiyorsa doktora veya fizyoterapiste gitmesini açıkça söyle; acil belirtileri belirt.`;
 
   function budgetInfo(k = calDate) {
     const goal = +profile.goal || 500;
@@ -820,23 +869,65 @@ Sadece şu JSON'u döndür:
     const target = baseBurn(profile) + 300 - goal; // ortalama bir günde ~300 kcal ek hareket varsayımı
     return { goal, target, eaten: r ? r.intake : null };
   }
+  // Önceki günlerin kısa özeti (sohbetin bağlamı için)
+  const cut = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+  function pastDays(k, n = 3) {
+    const out = [];
+    for (let i = 1; i <= n; i++) {
+      const d = shiftDay(k, -i);
+      const r = cal[d];
+      const said = msgsOn(d, "food").filter((m) => m.t).map((m) => `${m.meal ? m.meal + ": " : ""}${cut(m.t, 120)}`);
+      if (!r && !said.length) continue;
+      let line = `- ${longDate(d)}:`;
+      if (r) line += ` ${r.intake} kcal yedi, ${r.burn} kcal yaktı, ${r.deficit >= 0 ? r.deficit + " kcal açık" : -r.deficit + " kcal fazla"}. Yedikleri: ${cut(r.foods.map((f) => f.name).join(", "), 220)}.`;
+      if (said.length) line += ` "Ne yesem?"de yazdıkları: ${cut(said.join(" | "), 300)}`;
+      out.push(line);
+    }
+    return out.join("\n");
+  }
+  const todayWorkout = () => { if (weekOffset !== 0) return ""; const w = weekPlan()[todayIdx]; return w.rest ? "off günü (dinlenme)" : w.title; };
+  function sysFor(kind) {
+    const k = iso(today);
+    const b = budgetInfo(k);
+    const r = cal[k];
+    const now = new Date().toLocaleString("tr-TR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+    const pd = pastDays(k);
+    if (kind === "food") return `${SYS_FOOD}
+
+Bağlam:
+${profileLine()}
+Günlük kalori açığı hedefi: ${b.goal} kcal. Buna göre günlük yemesi gereken yaklaşık: ${fmt(b.target)} kcal.
+Şu an: ${now}. Bugünkü antrenman: ${todayWorkout() || "bilinmiyor"}.
+${r ? `Bugünün kayıtlı gün sonu raporu: ${fmt(r.intake)} kcal yemiş (${r.foods.map((f) => f.name).join(", ")}). Kalan bütçe ~${fmt(b.target - r.intake)} kcal.` : "Bugün için gün sonu kaydı yok; bugün sohbette yediğini söylediklerini hesaba kat."}
+${pd ? `Önceki günlerin özeti:\n${pd}` : "Önceki günlerden kayıt yok."}`;
+    const days = PROGRAM.week.map((w, i) => (w ? `${DAY_NAMES[i]}: ${w.title}` : `${DAY_NAMES[i]}: off`)).join("; ");
+    return `${SYS_GENEL}
+
+Kullanıcı hakkında:
+${profileOk() ? profileLine() : "(profil girilmemiş)"}
+Kilo veriyor; günlük kalori açığı hedefi ${b.goal} kcal. Haftalık program: ${days}. Sabah ve antrenman sonrası eğimli yürüyüş yapıyor.
+Şu an: ${now}. Bugünkü antrenman: ${todayWorkout() || "bilinmiyor"}.
+${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
+  }
+
   // Kayıtlı görseli Gemini'ye göndermek için base64'e çevir
   async function imgB64(x) {
     if (x.startsWith("data:")) return x.split(",")[1];
     const b = await fetch(imgURL(x)).then((r) => { if (!r.ok) throw new Error("görsel"); return r.blob(); });
     return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.readAsDataURL(b); });
   }
-  async function chatContents(list) {
+  const stamp = (ts) => new Date(ts).toLocaleString("tr-TR", { day: "numeric", month: "short", weekday: "short", hour: "2-digit", minute: "2-digit" });
+  async function chatContents(all) {
+    const list = all.slice(-MEMORY);
     // Son 4 görsel gerçekten gönderilir, daha eskileri metinle belirtilir (önceki cevaplar zaten içeriyor)
     const withImg = [];
-    list.forEach((m, i) => (m.imgs || []).forEach((x) => withImg.push([i, x])));
-    const sendSet = new Set(withImg.slice(-4).map(([i, x]) => i + "|" + x));
+    list.forEach((m, i) => (m.imgs || []).forEach((x) => withImg.push(i + "|" + x)));
+    const sendSet = new Set(withImg.slice(-4));
     const contents = [];
     for (let i = 0; i < list.length; i++) {
       const m = list[i];
       if (m.r === "u") {
-        const time = new Date(m.ts).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
-        const parts = [{ text: `[${time}${m.meal ? " · " + m.meal : ""}] ${m.t || "(Sadece görsel gönderdi: hangisini, ne kadar yemeli?)"}` }];
+        const parts = [{ text: `[${stamp(m.ts)}${m.meal ? " · " + m.meal : ""}] ${m.t || "(Sadece görsel gönderdi)"}` }];
         let skipped = 0;
         for (const x of m.imgs || []) {
           if (sendSet.has(i + "|" + x)) { try { parts.push({ inline_data: { mime_type: "image/jpeg", data: await imgB64(x) } }); } catch { skipped++; } }
@@ -846,54 +937,32 @@ Sadece şu JSON'u döndür:
         const last = contents[contents.length - 1];
         if (last && last.role === "user") last.parts.push(...parts); else contents.push({ role: "user", parts });
       } else if (m.r === "m") {
-        contents.push({ role: "model", parts: [{ text: JSON.stringify(m.d) }] });
+        if (!contents.length) continue; // konuşma kullanıcıyla başlamalı
+        contents.push({ role: "model", parts: [{ text: m.d ? JSON.stringify(m.d) : String(m.x || "") }] });
       }
     }
     return contents;
   }
-  // Önceki günlerin kısa özeti (sohbetin bağlamı için)
-  const cut = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
-  function pastDays(k, n = 3) {
-    const out = [];
-    for (let i = 1; i <= n; i++) {
-      const d = shiftDay(k, -i);
-      const r = cal[d];
-      const said = (chats[d] || []).filter((m) => m.r === "u" && m.t).map((m) => `${m.meal ? m.meal + ": " : ""}${cut(m.t, 120)}`);
-      if (!r && !said.length) continue;
-      let line = `- ${longDate(d)}:`;
-      if (r) line += ` ${r.intake} kcal yedi, ${r.burn} kcal yaktı, ${r.deficit >= 0 ? r.deficit + " kcal açık" : -r.deficit + " kcal fazla"}. Yedikleri: ${cut(r.foods.map((f) => f.name).join(", "), 220)}.`;
-      if (said.length) line += ` Sohbette yazdıkları: ${cut(said.join(" | "), 300)}`;
-      out.push(line);
-    }
-    return out.join("\n");
-  }
-
-  function chatSys(k) {
-    const b = budgetInfo(k);
-    const r = cal[k];
-    return `${ASK_SYS}
-
-Bağlam:
-${profileLine()}
-Günlük kalori açığı hedefi: ${b.goal} kcal. Buna göre günlük yemesi gereken yaklaşık: ${fmt(b.target)} kcal.
-Sohbetin günü: ${k}${k === iso(today) ? " (bugün)" : ""}. Şu an saat: ${new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}.
-${r ? `O günün kayıtlı gün sonu raporu: ${fmt(r.intake)} kcal yemiş (${r.foods.map((f) => f.name).join(", ")}). Kalan bütçe ~${fmt(b.target - r.intake)} kcal.` : "O gün için gün sonu kaydı yok; sohbette yediğini söylediklerini hesaba kat."}
-${(() => { const pd = pastDays(k); return pd ? `Önceki günlerin özeti:\n${pd}` : "Önceki günlerden kayıt yok."; })()}`;
-  }
-  async function sendChat(text) {
-    const k = calDate;
-    const list = chats[k] || (chats[k] = []);
-    const pending = askImgs;
+  async function sendMsg(kind, text) {
+    const t = activeThread(kind, true);
+    const pending = pend[kind];
     let ids = pending.map((im) => im.url);
     if (server) ids = await Promise.all(pending.map((im) => api("img", { data: im.data }).then((r) => r.id)));
-    list.push({ r: "u", t: text, meal: askMeal, imgs: ids, ts: Date.now() });
-    askImgs = [];
-    saveChat(k);
-    renderChat(true);
-    const d = await gemini(chatSys(k), null, 0.4, await chatContents(list));
-    list.push({ r: "m", d: { answer: String(d.answer || ""), options: Array.isArray(d.options) ? d.options : [], tip: String(d.tip || "") }, ts: Date.now() });
-    saveChat(k);
+    t.msgs.push({ r: "u", t: text, ...(kind === "food" ? { meal: askMeal } : {}), imgs: ids, ts: Date.now() });
+    pend[kind] = [];
+    saveThread(t.id);
+    rerenderChat(kind, true);
+    const contents = await chatContents(t.msgs);
+    if (kind === "food") {
+      const d = await gemini(sysFor(kind), null, 0.4, contents);
+      t.msgs.push({ r: "m", d: { answer: String(d.answer || ""), options: Array.isArray(d.options) ? d.options : [], tip: String(d.tip || "") }, ts: Date.now() });
+    } else {
+      const x = await gemini(sysFor(kind), null, 0.7, contents, false);
+      t.msgs.push({ r: "m", x: String(x || "").trim(), ts: Date.now() });
+    }
+    saveThread(t.id);
   }
+
   // Fotoğrafı küçültüp base64'e çevir (en uzun kenar 1280 px)
   function shrink(file) {
     return new Promise((res, rej) => {
@@ -928,90 +997,259 @@ ${(() => { const pd = pastDays(k); return pd ? `Önceki günlerin özeti:\n${pd}
       ${r.tip ? `<p class="muted small" style="margin:10px 0 0">${esc(r.tip)}</p>` : ""}
     </div>`;
   }
-  const hhmm = (ts) => new Date(ts).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
-  function chatHTML(k) {
-    const list = chats[k] || [];
-    if (!list.length) return `<p class="muted small chat-empty">Bu günün sohbeti boş. Aşağıdan yaz ya da fotoğraf ekle; sohbet bu güne kaydedilir, istediğin zaman devam edebilirsin.</p>`;
-    return list.map((m) => m.r === "u"
-      ? `<div class="msg me"><div class="bubble">
-          ${m.imgs?.length ? `<div class="msg-imgs">${m.imgs.map((x) => `<img src="${esc(imgURL(x))}" alt="" loading="lazy" data-zoom-img="${esc(imgURL(x))}">`).join("")}</div>` : ""}
-          ${m.t ? `<div>${esc(m.t)}</div>` : ""}
-          <span class="msg-time">${m.meal ? esc(m.meal) + " · " : ""}${hhmm(m.ts)}</span></div></div>`
-      : `<div class="msg ai">${askResultHTML(m.d)}<span class="msg-time">${hhmm(m.ts)}</span></div>`).join("")
-      + (askBusy ? `<div class="msg ai"><p class="cal-note typing">${icon("sparkle")} Gemini düşünüyor…</p></div>` : "");
+  // Basit biçim: **kalın**, "- " maddeler, satır sonları
+  function textHTML(s) {
+    const lines = esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").split("\n");
+    let html = "", inList = false;
+    for (const l of lines) {
+      const m = l.match(/^\s*[-•*]\s+(.*)$/);
+      if (m) { if (!inList) { html += "<ul>"; inList = true; } html += `<li>${m[1]}</li>`; continue; }
+      if (inList) { html += "</ul>"; inList = false; }
+      html += l.trim() ? `<p>${l}</p>` : "";
+    }
+    return html + (inList ? "</ul>" : "");
   }
+  const hhmm = (ts) => new Date(ts).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+  function chatHTML(kind) {
+    const t = activeThread(kind, false);
+    const all = t ? t.msgs : [];
+    if (!all.length && !busy[kind]) return `<p class="muted small chat-empty">${kind === "food" ? "Henüz mesaj yok. Seçenekleri yaz ya da fotoğraf ekle." : "Henüz mesaj yok. Aklına ne gelirse sor: \"dizim ağrıyor ne yapmalıyım?\", \"bugün antrenmana gitmesem olur mu?\"..."}</p>`;
+    const LIMIT = 30;
+    const list = showAll[kind] ? all : all.slice(-LIMIT);
+    let html = all.length > list.length ? `<button class="linkbtn chat-more" data-chat-more="${kind}">Daha eski ${all.length - list.length} mesajı göster</button>` : "";
+    let lastDay = "";
+    for (const m of list) {
+      const d = msgDay(m);
+      if (d !== lastDay) { html += `<div class="chat-day"><span>${esc(dayLabel(d))}</span></div>`; lastDay = d; }
+      html += m.r === "u"
+        ? `<div class="msg me"><div class="bubble">
+            ${m.imgs?.length ? `<div class="msg-imgs">${m.imgs.map((x) => `<img src="${esc(imgURL(x))}" alt="" loading="lazy" data-zoom-img="${esc(imgURL(x))}">`).join("")}</div>` : ""}
+            ${m.t ? `<div>${esc(m.t)}</div>` : ""}
+            <span class="msg-time">${m.meal ? esc(m.meal) + " · " : ""}${hhmm(m.ts)}</span></div></div>`
+        : `<div class="msg ai">${m.d ? askResultHTML(m.d) : `<div class="ai-text">${textHTML(m.x || "")}</div>`}<span class="msg-time">${hhmm(m.ts)}</span></div>`;
+    }
+    if (busy[kind]) html += `<div class="msg ai"><p class="cal-note typing">${icon("sparkle")} Gemini düşünüyor…</p></div>`;
+    return html;
+  }
+  function threadRange(t) {
+    if (!t.msgs.length) return "boş";
+    const a = msgDay(t.msgs[0]), b = msgDay(t.msgs[t.msgs.length - 1]);
+    const f = (d) => new Date(d + "T12:00:00").toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
+    return a === b ? f(a) : `${f(a)} – ${f(b)}`;
+  }
+  function histHTML(kind) {
+    const list = threadsOf(kind);
+    if (!list.length) return `<p class="muted small">Henüz konuşma yok.</p>`;
+    const cur = activeThread(kind, false);
+    return list.map((t) => `<button class="thread-row ${cur && t.id === cur.id ? "active" : ""}" data-chat-open="${t.id}">
+        <span>${esc(threadRange(t))}</span><span class="muted small">${t.msgs.filter((m) => m.r === "u").length} mesaj${cur && t.id === cur.id ? " · şu anki" : ""}</span>
+      </button>`).join("");
+  }
+
   // ---------- Gem (Gemini uygulamasında, Pro hesapla) ----------
   const GEM_HOME = "https://gemini.google.com/app";
-  const gemLink = () => (/^https:\/\/gemini\.google\.com\//.test(profile.gemUrl || "") ? profile.gemUrl : GEM_HOME);
+  const isGemURL = (u) => /^https:\/\/gemini\.google\.com\//.test(u || "");
+  // Önce o türün devam eden Gemini sohbeti, yoksa Gem, yoksa Gemini ana sayfası
+  const gemLink = (kind) => (kind && isGemURL(profile.gemChats?.[kind]) ? profile.gemChats[kind] : isGemURL(profile.gemUrl) ? profile.gemUrl : GEM_HOME);
   function gemInstructions() {
     const b = budgetInfo(iso(today));
     const days = PROGRAM.week.map((w, i) => (w ? `${DAY_NAMES[i]}: ${w.title}` : `${DAY_NAMES[i]}: off`)).join("; ");
-    return `Sen benim kişisel beslenme ve antrenman asistanımsın. Türkçe, samimi ve kısa konuş.
+    return `Sen benim kişisel beslenme ve antrenman asistanımsın. Türkçe, samimi ve kısa konuş. Bunun dışında her konuda da sohbet edebiliriz.
 
 Hakkımda:
 - ${profile.sex === "e" ? "Erkek" : "Kadın"}, ${profile.age} yaş, ${profile.height} cm, ${profile.weight} kg.
 - Kilo veriyorum. Günlük kalori açığı hedefim ${b.goal} kcal. Hiç hareket etmeden günde ~${baseBurn(profile)} kcal yakıyorum; ortalama bir günde ~${b.target} kcal yemem gerekiyor.
 - Ağırlık antrenmanı yapıyorum (${days}). Sabah ve antrenman sonrası eğimli yürüyüş yapıyorum. Dizimi zorlamayan, basit, makine ve dambılla yapılan hareketleri tercih ediyorum.
 
+Bu sohbet günlerce sürebilir: mesajlarımın başındaki [Antrenman sitesi · tarih ...] satırından hangi günde olduğumuzu anla; her gün yeni bir kalori bütçesi başlar.
+
 Yemek sorduğumda:
 - Yazdığım ya da fotoğrafını/ekran görüntüsünü attığım seçenekleri tek tek değerlendir, en iyiden kötüye sırala ve her birine "en iyi / olur / az ye / kaçın" de.
 - Her seçenek için NE KADAR yemem gerektiğini somut söyle: "1 tabak (~250 g)", "yarım kase", "1 kepçe", "2 ince dilim ekmek", "1 avuç" gibi. Ekmek, yoğurt, salata, içecek dahil öğünün tamamını yaz. Yaklaşık kalori ve protein ver.
 - Seçenek vermezsem Türkiye'de kolay bulunan, ev yemeği ağırlıklı 3-4 öneri ver.
-- Gün içinde "şunu yedim" dediklerimi aklında tut, kalan bütçemi buna göre hesapla. Proteini yüksek, doyurucu olanı öne çıkar; yasaklama, gerekirse porsiyonu küçült.
-- Mesajımın başında [Antrenman sitesi ...] diye başlayan bir satır olursa, o günün bilgisi oradadır; onu kullan.
+- Aynı gün içinde "şunu yedim" dediklerimi aklında tut, kalan bütçemi buna göre hesapla. Proteini yüksek, doyurucu olanı öne çıkar; yasaklama, gerekirse porsiyonu küçült.
+
+Ağrı, sakatlık gibi sağlık sorularında genel ve güvenli bilgi ver, teşhis koyma; ciddi belirti varsa ya da geçmiyorsa doktora/fizyoterapiste gitmemi söyle.
 
 "Gün sonu" dediğimde:
-- O gün sohbette yediğimi söylediğim her şeyi miktarıyla, attığım adımı ve yaptığım sporu madde madde, sade bir liste olarak yaz (kopyalayıp kalori sayfama yapıştıracağım). En sonda ayrı bir satırda TAM şu biçimde yaz: "TOPLAM ALINAN: ... kcal · EK YAKIM: ... kcal" (EK YAKIM = sadece spor ve adımlar, dinlenme metabolizması hariç). Bu iki sayıyı kalori sayfama gireceğim.`;
+- O gün sohbette yediğimi söylediğim her şeyi miktarıyla, attığım adımı ve yaptığım sporu madde madde, sade bir liste olarak yaz. En sonda ayrı bir satırda TAM şu biçimde yaz: "TOPLAM ALINAN: ... kcal · EK YAKIM: ... kcal" (EK YAKIM = sadece spor ve adımlar, dinlenme metabolizması hariç). Bu iki sayıyı kalori sayfama gireceğim.`;
   }
-  function gemContext(question) {
-    const k = calDate;
+  function gemContext(kind, question) {
+    const k = iso(today);
     const b = budgetInfo(k);
     const r = cal[k];
-    const wp = k === iso(today) && weekOffset === 0 ? weekPlan()[todayIdx] : null;
-    const head = `[Antrenman sitesi · ${longDate(k)} · ${askMeal}${wp ? ` · Antrenman: ${wp.rest ? "off günü" : wp.title}` : ""}] ${r ? `Bu gün kayıtlı ${r.intake} kcal yedim, kalan ~${Math.max(0, b.target - r.intake)} kcal.` : `Günlük hedefim ~${b.target} kcal.`}`;
-    const y = cal[shiftDay(k, -1)];
-    const yl = y ? ` Dün ${y.intake} kcal yedim, ${y.deficit >= 0 ? y.deficit + " kcal açıkla" : -y.deficit + " kcal fazlayla"} bitti.` : "";
-    return question ? `${head}${yl}\n\n${question}` : head + yl + "\n\n";
+    const wo = todayWorkout();
+    let head = `[Antrenman sitesi · ${longDate(k)}${kind === "food" ? " · " + askMeal : ""}${wo ? " · Antrenman: " + wo : ""}]`;
+    if (kind === "food") {
+      head += ` ${r ? `Bugün kayıtlı ${r.intake} kcal yedim, kalan ~${Math.max(0, b.target - r.intake)} kcal.` : `Günlük hedefim ~${b.target} kcal.`}`;
+      const y = cal[shiftDay(k, -1)];
+      if (y) head += ` Dün ${y.intake} kcal yedim, ${y.deficit >= 0 ? y.deficit + " kcal açıkla" : -y.deficit + " kcal fazlayla"} bitti.`;
+    }
+    return question ? `${head}\n\n${question}` : head + "\n\n";
   }
 
-  function askCardHTML() {
-    const b = budgetInfo();
-    const gem = modeOf("ask") === "gem";
-    const list = chats[calDate] || [];
-    const n = list.filter((m) => m.r === "u").length;
-    return `<div class="card" id="askCard">
-      <div class="cal-head"><h2>Ne yesem?</h2>${n ? `<span class="muted small">${n} mesaj</span>` : ""}</div>
+  // ---------- Sohbet kartı (iki tür için ortak) ----------
+  function chatCardHTML(kind) {
+    const K = KINDS[kind];
+    const gem = modeOf(K.mode) === "gem";
+    const t = activeThread(kind, false);
+    const n = t ? t.msgs.filter((m) => m.r === "u").length : 0;
+    const b = kind === "food" && profileOk() ? budgetInfo(iso(today)) : null;
+    const gchat = profile.gemChats?.[kind] || "";
+    return `<div class="card chat-card" id="chatCard-${kind}">
+      <div class="chat-top">
+        <h2>${K.title}</h2>
+        <div class="chat-top-btns">
+          <button class="btn sm-ghost" data-chat-hist="${kind}">${icon("clock")} Geçmiş</button>
+          <button class="btn sm-ghost" data-chat-new="${kind}">${icon("pencil")} Yeni sohbet</button>
+        </div>
+      </div>
+      ${histOpen[kind] ? `<div class="thread-list">${histHTML(kind)}</div>` : ""}
       <p class="muted small">${gem
-        ? "Sorunu yaz, <b>Gemini'de sor</b>'a bas: günün bilgisi ve sorun kopyalanır, Gem açılır; yapıştır. Fotoğrafları Gemini'de ekle. Sohbetlerin Gemini'nin geçmişinde kalır."
-        : "Seçenekleri yaz ya da menünün, rafın, yemek uygulamasının ekran görüntüsünü ekle. En iyisini ve <b>ne kadar</b> yemen gerektiğini söyler; sonra sohbete devam edebilirsin."}
-      ${b.eaten != null ? `Bu gün kayıtlı ${fmt(b.eaten)} kcal, kalan ~<b>${fmt(Math.max(0, b.target - b.eaten))}</b> kcal.` : `Hedefin günde ~${fmt(b.target)} kcal.`}</p>
-      ${!gem || list.length ? `<div class="chat" id="chatBox">${chatHTML(calDate)}</div>` : ""}
-      <div class="meal-pick">${MEALS.map((m) => `<button data-meal="${m}" class="${m === askMeal ? "active" : ""}">${m}</button>`).join("")}</div>
-      <textarea id="askText" rows="3" placeholder="${list.length && !gem ? "Devam et: peki pilavı hiç yemesem? / Şunu yedim, akşama ne kalır?" : "Örn: Akşam evde mercimek çorbası, karnıyarık, pilav, cacık var. Ne kadar yiyeyim?&#10;ya da: Burger King mi, dönerci mi, ızgara köfte mi?"}"></textarea>
-      ${!gem && askImgs.length ? `<div class="ask-imgs">${askImgs.map((im, i) => `<div><img src="${im.url}" alt=""><button data-rm-img="${i}" aria-label="Kaldır">${icon("x")}</button></div>`).join("")}</div>` : ""}
-      ${gem
-        ? `<a class="btn primary block gem-go" id="gemAsk" href="${esc(gemLink())}" target="_blank" rel="noopener">${icon("sparkle")} Gemini'de sor</a>`
-        : `<div class="edit-actions">
-            <button class="btn primary" id="askGo" ${gemKey() && !askBusy ? "" : "disabled"}>${icon("sparkle")} Gönder</button>
-            <label class="btn" for="askFile">Fotoğraf ekle</label>
+        ? (kind === "food"
+          ? "Sorunu yaz, <b>Gemini'de sor</b>'a bas: günün bilgisi ve sorun kopyalanır, Gemini açılır; yapıştır. Fotoğrafları Gemini'de ekle."
+          : "Sorunu yaz, <b>Gemini'de sor</b>'a bas: sorun kopyalanır, Gemini açılır; yapıştır.")
+        : (kind === "food"
+          ? "Seçenekleri yaz ya da menünün, rafın, yemek uygulamasının ekran görüntüsünü ekle: en iyisini ve <b>ne kadar</b> yemen gerektiğini söyler."
+          : "Her şeyi sorabilirsin: dizim ağrıyor ne yapayım, antrenmana gitmesem olur mu, ya da tamamen başka bir konu.")}
+        ${!gem ? ` Tek sohbet, günlerce devam eder; mesajlar tarihli kaydedilir. Hafızayı sıfırlamak için <b>Yeni sohbet</b>.` : ""}
+        ${b ? (b.eaten != null ? ` Bugün kayıtlı ${fmt(b.eaten)} kcal, kalan ~<b>${fmt(Math.max(0, b.target - b.eaten))}</b> kcal.` : ` Hedefin günde ~${fmt(b.target)} kcal.`) : ""}</p>
+      ${!gem || n ? `<div class="chat" id="chatBox-${kind}">${chatHTML(kind)}</div>` : ""}
+      ${kind === "food" ? `<div class="meal-pick">${MEALS.map((m) => `<button data-meal="${m}" class="${m === askMeal ? "active" : ""}">${m}</button>`).join("")}</div>` : ""}
+      <textarea id="chatText-${kind}" class="chat-input" rows="3" placeholder="${kind === "food"
+        ? (n && !gem ? "Devam et: peki pilavı hiç yemesem? / Şunu yedim, akşama ne kalır?" : "Örn: Akşam evde mercimek çorbası, karnıyarık, pilav, cacık var. Ne kadar yiyeyim?&#10;ya da: Burger King mi, dönerci mi, ızgara köfte mi?")
+        : "Örn: Bugün dizim ağrıyor, antrenman yapmalı mıyım?"}"></textarea>
+      ${!gem && pend[kind].length ? `<div class="ask-imgs">${pend[kind].map((im, i) => `<div><img src="${im.url}" alt=""><button data-rm-img="${kind}:${i}" aria-label="Kaldır">${icon("x")}</button></div>`).join("")}</div>` : ""}
+      ${gem ? `
+        <a class="btn primary block gem-go" data-gem-ask="${kind}" href="${esc(gemLink(kind))}" target="_blank" rel="noopener">${icon("sparkle")} Gemini'de sor</a>
+        <details class="gem-chat-link" ${gchat ? "" : "open"}>
+          <summary class="small">${gchat ? "✓ Hep aynı Gemini sohbeti açılıyor" : "Hep aynı Gemini sohbetinde devam et"}</summary>
+          <p class="muted small">Gemini'de bu iş için kullandığın sohbeti aç, adres çubuğundaki bağlantıyı (<code>gemini.google.com/app/…</code>) yapıştır. Düğme hep o sohbeti açar. <b>Yeni sohbet</b> bu bağlantıyı siler.</p>
+          <div class="btn-row">
+            <input id="gemChatUrl-${kind}" type="url" class="pick-q" style="flex:1;margin:0;min-width:0" placeholder="https://gemini.google.com/app/..." value="${esc(gchat)}">
+            <button class="btn" data-gem-chat-save="${kind}">Kaydet</button>
           </div>
-          <input type="file" id="askFile" accept="image/*" multiple hidden>`}
-      <div id="askMsg" class="small" style="margin-top:8px">${!gem && !gemKey() ? noKeyHint() : ""}</div>
-      ${modeToggleHTML("ask")}
+        </details>` : `
+        <div class="edit-actions">
+          <button class="btn primary" data-chat-send="${kind}" ${gemKey() && !busy[kind] ? "" : "disabled"}>${icon("sparkle")} Gönder</button>
+          <label class="btn" for="chatFile-${kind}">Fotoğraf ekle</label>
+        </div>
+        <input type="file" id="chatFile-${kind}" data-chat-file="${kind}" accept="image/*" multiple hidden>`}
+      <div id="chatMsg-${kind}" class="small" style="margin-top:8px">${!gem && !gemKey() ? noKeyHint() : ""}</div>
+      ${modeToggleHTML(K.mode)}
     </div>`;
   }
   const noKeyHint = () => `<span class="muted">Bunun için <button class="linkbtn" data-goto="settings">Ayarlar</button>'dan Gemini anahtarını gir ya da "Gem ile" moduna geç.</span>`;
-  function renderChat(scroll) {
-    const box = $("#chatBox");
-    if (!box) return;
-    box.innerHTML = chatHTML(calDate);
-    if (scroll) box.lastElementChild?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  function rerenderChat(kind, scroll) {
+    const card = $("#chatCard-" + kind);
+    if (!card) return;
+    const txt = $("#chatText-" + kind)?.value || "";
+    card.outerHTML = chatCardHTML(kind);
+    $("#chatText-" + kind).value = txt;
+    if (scroll) $("#chatBox-" + kind)?.lastElementChild?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
-  function rerenderAsk() {
-    const txt = $("#askText")?.value || "";
-    $("#askCard").outerHTML = askCardHTML();
-    $("#askText").value = txt;
+  const chatMsg = (kind, s, c = "") => { const m = $("#chatMsg-" + kind); if (m) { m.className = "small " + c; m.textContent = s; } };
+  function renderChatView() {
+    $("#view-chat").innerHTML = chatCardHTML("genel");
+    const box = $("#chatBox-genel");
+    if (box) box.scrollTop = box.scrollHeight;
   }
+
+  // Sohbet olayları (Kalori ve Sohbet sekmeleri)
+  document.addEventListener("click", async (ev) => {
+    if (!ev.target.closest("main")) return;
+    const zi = ev.target.closest("[data-zoom-img]");
+    if (zi) {
+      const lb = $("#lightbox");
+      lb.innerHTML = `<button class="icon-btn lb-close" aria-label="Kapat">${icon("x")}</button><img class="lb-img" src="${esc(zi.dataset.zoomImg)}" alt="">`;
+      lb.hidden = false;
+      return;
+    }
+    const ga = ev.target.closest("[data-gem-ask]");
+    if (ga) {
+      // Bağlantı kendi açılır (yeni sekme / Gemini uygulaması); o sırada bilgi panoya kopyalanır
+      const kind = ga.dataset.gemAsk;
+      const q = $("#chatText-" + kind)?.value.trim() || "";
+      navigator.clipboard?.writeText(gemContext(kind, q)).catch(() => {});
+      chatMsg(kind, (kind === "food" ? "Günün bilgisi kopyalandı" : "Kopyalandı") + ": Gemini'de mesaj kutusuna yapıştır" + (q ? " (sorun da içinde)." : ", sonra sorunu yaz."), "good");
+      return;
+    }
+    const t = ev.target.closest("button");
+    if (!t) return;
+    if (t.dataset.meal) {
+      askMeal = t.dataset.meal;
+      t.parentElement.querySelectorAll("[data-meal]").forEach((b) => b.classList.toggle("active", b === t));
+      return;
+    }
+    if (t.dataset.rmImg) { const [kind, i] = t.dataset.rmImg.split(":"); pend[kind].splice(+i, 1); rerenderChat(kind); return; }
+    if (t.dataset.chatMore) { showAll[t.dataset.chatMore] = true; rerenderChat(t.dataset.chatMore); return; }
+    if (t.dataset.chatHist) { const k = t.dataset.chatHist; histOpen[k] = !histOpen[k]; rerenderChat(k); return; }
+    if (t.dataset.chatOpen) {
+      const th = threads[t.dataset.chatOpen];
+      if (!th) return;
+      active[th.kind] = th.id; localStorage.setItem(ACTIVE_KEY, JSON.stringify(active));
+      histOpen[th.kind] = false; showAll[th.kind] = false;
+      rerenderChat(th.kind, true);
+      return;
+    }
+    if (t.dataset.chatNew) {
+      const kind = t.dataset.chatNew;
+      const gem = modeOf(KINDS[kind].mode) === "gem";
+      const cur = activeThread(kind, false);
+      if (!t.dataset.confirm) { t.dataset.confirm = "1"; t.innerHTML = gem ? "Gemini bağlantısı silinsin mi? Tekrar bas" : "Hafıza sıfırlansın mı? Tekrar bas"; return; }
+      if (gem) {
+        profile = { ...profile, gemChats: { ...(profile.gemChats || {}), [kind]: "" } };
+        saveProfile();
+        rerenderChat(kind);
+        chatMsg(kind, "Bağlantı silindi. Gemini'de yeni bir sohbet başlat, istersen onun bağlantısını buraya kaydet.", "good");
+        return;
+      }
+      if (cur && !cur.msgs.length) { rerenderChat(kind); chatMsg(kind, "Zaten yeni bir sohbettesin.", "good"); return; }
+      const nt = { id: `${kind}-${Date.now().toString(36)}`, kind, created: Date.now(), msgs: [] };
+      threads[nt.id] = nt;
+      active[kind] = nt.id; localStorage.setItem(ACTIVE_KEY, JSON.stringify(active));
+      saveThread(nt.id);
+      showAll[kind] = false;
+      rerenderChat(kind);
+      chatMsg(kind, "Yeni sohbet başladı. Eski konuşma Geçmiş'te duruyor.", "good");
+      return;
+    }
+    if (t.dataset.gemChatSave) {
+      const kind = t.dataset.gemChatSave;
+      const v = $("#gemChatUrl-" + kind).value.trim();
+      if (v && !isGemURL(v)) { chatMsg(kind, "Bağlantı https://gemini.google.com/ ile başlamalı.", "bad"); return; }
+      profile = { ...profile, gemChats: { ...(profile.gemChats || {}), [kind]: v } };
+      saveProfile();
+      rerenderChat(kind);
+      chatMsg(kind, v ? "✓ Kaydedildi. Gemini'de sor artık hep bu sohbeti açar." : "Bağlantı silindi.", "good");
+      return;
+    }
+    if (t.dataset.chatSend) {
+      const kind = t.dataset.chatSend;
+      const text = $("#chatText-" + kind).value.trim();
+      if (!text && !pend[kind].length) { chatMsg(kind, "Bir şey yaz ya da fotoğraf ekle.", "bad"); return; }
+      busy[kind] = true;
+      $("#chatText-" + kind).value = "";
+      rerenderChat(kind, true);
+      try {
+        await sendMsg(kind, text);
+        busy[kind] = false;
+        rerenderChat(kind, true);
+      } catch (e) {
+        busy[kind] = false;
+        rerenderChat(kind);
+        chatMsg(kind, "Cevap alınamadı: " + (e instanceof SyntaxError ? "Gemini'nin cevabı okunamadı, tekrar dene" : e.message) + ". Mesajın kaydedildi; tekrar sormak için yeniden gönder.", "bad");
+      }
+    }
+  });
+  document.addEventListener("change", async (ev) => {
+    const kind = ev.target.dataset?.chatFile;
+    if (!kind) return;
+    const files = [...ev.target.files].slice(0, Math.max(0, 4 - pend[kind].length));
+    try { for (const f of files) pend[kind].push(await shrink(f)); }
+    catch (e) { chatMsg(kind, e.message, "bad"); }
+    rerenderChat(kind);
+  });
 
   function buildDay(text, data) {
     const foods = (data.foods || []).map((f) => ({ name: String(f.name || "?"), kcal: n0(f.kcal), protein: n0(f.protein) }));
@@ -1060,7 +1298,7 @@ ${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
   }
 
   function historyHTML() {
-    const chatDays = Object.keys(chats).filter((k) => (chats[k] || []).length);
+    const chatDays = [...new Set(Object.values(threads).flatMap((t) => t.msgs).filter((m) => m.r === "u").map(msgDay))];
     const keys = [...new Set([...Object.keys(cal), ...chatDays])].sort().reverse();
     const calKeys = keys.filter((k) => cal[k]);
     if (!keys.length) return `<div class="card"><h2>Günlük kayıt</h2><p class="muted small">Hesapla'ya bastığın ve sohbet ettiğin her gün burada tarihiyle birikir: hangi gün kaç kalori açıkla bitti, o gün neler konuştun.</p></div>`;
@@ -1088,7 +1326,7 @@ ${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
     let lastMonth = "";
     const rows = keys.map((k) => {
       const r = cal[k];
-      const n = (chats[k] || []).filter((m) => m.r === "u").length;
+      const n = msgsOn(k).length;
       const mon = new Date(k + "T12:00:00").toLocaleDateString("tr-TR", { month: "long", year: "numeric" });
       const head = mon !== lastMonth ? `<div class="cal-month">${esc(mon)}</div>` : "";
       lastMonth = mon;
@@ -1122,7 +1360,7 @@ ${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
         : "Gün sonunda Gemini'ye anlattığın gibi yaz: adım, spor, yediğin içtiğin her şey. Ne kadar detaylı (miktar, porsiyon) yazarsan o kadar doğru çıkar."}</p>
       <textarea id="calText" rows="${gem ? 5 : 8}" placeholder="${esc(ph)}">${esc(day?.text || "")}</textarea>
       ${gem ? `
-        <a class="btn primary block gem-go" id="calGem" href="${esc(gemLink())}" target="_blank" rel="noopener">${icon("sparkle")} Gem'de hesapla</a>
+        <a class="btn primary block gem-go" id="calGem" href="${esc(gemLink("food"))}" target="_blank" rel="noopener">${icon("sparkle")} Gem'de hesapla</a>
         <div class="prof-grid" style="margin-top:12px">
           <label>Alınan (kcal)<input id="mIntake" type="number" inputmode="numeric" value="${day ? esc(day.intake) : ""}" placeholder="TOPLAM ALINAN"></label>
           <label>Spor + adım (kcal)<input id="mExtra" type="number" inputmode="numeric" value="${day ? esc(day.burn - day.base) : ""}" placeholder="EK YAKIM"></label>
@@ -1174,7 +1412,7 @@ ${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
         <button class="icon-btn" data-day-shift="1" aria-label="Sonraki gün" ${isToday ? "disabled" : ""}>${icon("right")}</button>
       </div>
       <div id="syncNote" class="sync-note small"></div>
-      ${askCardHTML()}
+      ${chatCardHTML("food")}
       <div class="card" id="dayCard">${dayCardHTML()}</div>
       <div id="calResult">${day ? resultHTML(day) : ""}</div>
       ${historyHTML()}` : ""}`;
@@ -1202,7 +1440,7 @@ ${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
   }
 
   function gemSetupHTML() {
-    const has = /^https:\/\/gemini\.google\.com\//.test(profile.gemUrl || "");
+    const has = isGemURL(profile.gemUrl);
     return `<h2>Pro hesabınla Gem</h2>
       <p class="muted small">"Gem ile (Pro)" modu bununla çalışır: düğmeler o günün bilgisini kopyalayıp Gemini'yi açar, Pro hesabınla yazarsın, sohbetler Gemini'nin geçmişinde kalır. Bir kere kendi Gem'ini kur:</p>
       <ol class="rules small">
@@ -1248,22 +1486,6 @@ ${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
       calMsg("Kopyalandı. Gemini'de yapıştır; en sondaki TOPLAM ALINAN ve EK YAKIM sayılarını aşağıya gir, Kaydet'e bas.", "good");
       return;
     }
-    const ga = ev.target.closest("#gemAsk");
-    if (ga) {
-      // Bağlantı kendi açılır (yeni sekme / Gemini uygulaması); o sırada günün bilgisi panoya kopyalanır
-      const q = $("#askText")?.value.trim() || "";
-      navigator.clipboard?.writeText(gemContext(q)).catch(() => {});
-      const m = $("#askMsg");
-      if (m) { m.className = "small good"; m.textContent = "Günün bilgisi kopyalandı: Gemini'de mesaj kutusuna yapıştır" + (q ? " (sorun da içinde)." : ", sonra sorunu yaz.") + (askImgs.length ? " Fotoğrafları Gemini'de ayrıca ekle." : ""); }
-      return;
-    }
-    const zi = ev.target.closest("[data-zoom-img]");
-    if (zi) {
-      const lb = $("#lightbox");
-      lb.innerHTML = `<button class="icon-btn lb-close" aria-label="Kapat">${icon("x")}</button><img class="lb-img" src="${esc(zi.dataset.zoomImg)}" alt="">`;
-      lb.hidden = false;
-      return;
-    }
     const t = ev.target.closest("button");
     if (!t) return;
     const sec = $("#view-cal");
@@ -1280,7 +1502,7 @@ ${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
     if (t.dataset.dayShift) {
       const nk = shiftDay(calDate, +t.dataset.dayShift);
       if (nk > iso(today)) return;
-      calDate = nk; askImgs = []; renderCal();
+      calDate = nk; renderCal();
       return;
     }
     if (t.id === "calGo") {
@@ -1318,32 +1540,6 @@ ${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
       renderCal();
       return;
     }
-    if (t.dataset.meal) {
-      askMeal = t.dataset.meal;
-      sec.querySelectorAll("[data-meal]").forEach((b) => b.classList.toggle("active", b === t));
-      return;
-    }
-    if (t.dataset.rmImg != null) { askImgs.splice(+t.dataset.rmImg, 1); rerenderAsk(); return; }
-    if (t.id === "askGo") {
-      const text = $("#askText").value.trim();
-      const m = $("#askMsg");
-      if (!text && !askImgs.length) { m.className = "small bad"; m.textContent = "Bir şey yaz ya da fotoğraf ekle."; return; }
-      askBusy = true;
-      $("#askText").value = "";
-      rerenderAsk();
-      try {
-        await sendChat(text);
-        askBusy = false;
-        rerenderAsk();
-        renderChat(true);
-      } catch (e) {
-        askBusy = false;
-        rerenderAsk();
-        $("#askMsg").className = "small bad";
-        $("#askMsg").textContent = "Cevap alınamadı: " + errText(e) + ". Mesajın kaydedildi; tekrar sormak için yeniden gönder.";
-      }
-      return;
-    }
     if (t.id === "calExport") {
       const lines = ["Tarih;Alınan kcal;Yakılan kcal;Açık kcal;Protein g;Yazılan"];
       Object.keys(cal).sort().forEach((k) => { const r = cal[k]; lines.push([k, r.intake, r.burn, r.deficit, r.protein, '"' + String(r.text || "").replace(/"/g, '""') + '"'].join(";")); });
@@ -1354,17 +1550,10 @@ ${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       return;
     }
-    if (t.dataset.calDay) { calDate = t.dataset.calDay; askImgs = []; renderCal(); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+    if (t.dataset.calDay) { calDate = t.dataset.calDay; renderCal(); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
   });
   $("#view-cal").addEventListener("change", async (ev) => {
-    if (ev.target.id === "askFile") {
-      const files = [...ev.target.files].slice(0, Math.max(0, 4 - askImgs.length));
-      try { for (const f of files) askImgs.push(await shrink(f)); }
-      catch (e) { $("#askMsg").textContent = e.message; }
-      rerenderAsk();
-      return;
-    }
-    if (ev.target.id === "calDate" && ev.target.value) { calDate = ev.target.value > iso(today) ? iso(today) : ev.target.value; askImgs = []; renderCal(); }
+    if (ev.target.id === "calDate" && ev.target.value) { calDate = ev.target.value > iso(today) ? iso(today) : ev.target.value; renderCal(); }
   });
 
 
@@ -1375,7 +1564,8 @@ ${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
       <div class="card" id="gemCard">${gemCardHTML()}</div>
       <div class="card" id="gemSetupCard">${gemSetupHTML()}</div>
       <div class="card" id="ghCard"></div>
-      <p class="muted small credit">Anahtarlar sadece bu cihazda saklanır; telefonda ve bilgisayarda birer kere gir. Profil, Gem bağlantısı ve kayıtlar sunucuda.</p>`;
+      <p class="muted small credit">Anahtarlar sadece bu cihazda saklanır; telefonda ve bilgisayarda birer kere gir. Profil, Gem bağlantısı ve kayıtlar sunucuda.</p>
+      ${$("#rulesTpl").innerHTML}`;
     renderGh();
     fillModels();
   }
@@ -1433,7 +1623,7 @@ ${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
     if (t.id === "gemUrlSave") {
       const v = $("#gemUrl").value.trim();
       const gm = $("#gemSetupMsg");
-      if (v && !/^https:\/\/gemini\.google\.com\//.test(v)) { gm.className = "small bad"; gm.textContent = "Bağlantı https://gemini.google.com/ ile başlamalı."; return; }
+      if (v && !isGemURL(v)) { gm.className = "small bad"; gm.textContent = "Bağlantı https://gemini.google.com/ ile başlamalı."; return; }
       profile = { ...profile, gemUrl: v };
       saveProfile();
       renderSettings();
@@ -1462,12 +1652,13 @@ ${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
     modes[k] = mb.dataset.mode;
     localStorage.setItem(MODE_KEY, JSON.stringify(modes));
     if (k === "edit") { const txt = $("#aiEdit")?.value || ""; $("#aiCard").innerHTML = aiCardHTML(txt); }
-    if (k === "ask") rerenderAsk();
+    if (k === "ask") rerenderChat("food");
+    if (k === "genel") rerenderChat("genel");
     if (k === "day") { const txt = $("#calText")?.value || ""; $("#dayCard").innerHTML = dayCardHTML(); $("#calText").value = txt; }
   });
 
   // ---------- Views ----------
-  const VIEWS = { plan: "Antrenman", cal: "Kalori", edit: "Programı düzenle", settings: "Ayarlar", rules: "Bilgi" };
+  const VIEWS = { plan: "Antrenman", cal: "Kalori", chat: "Sohbet", edit: "Programı düzenle", settings: "Ayarlar" };
   function showView(v) {
     view = v;
     document.querySelectorAll(".tabbar button").forEach((b) => b.classList.toggle("active", b.dataset.view === v));
@@ -1489,6 +1680,7 @@ ${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
     if (view === "edit") renderEdit();
     if (view === "cal") renderCal();
     if (view === "settings") renderSettings();
+    if (view === "chat") renderChatView();
   }
   $("#todayLabel").textContent = "Bugün, " + today.toLocaleDateString("tr-TR", { day: "numeric", month: "long" });
   showView("plan");
