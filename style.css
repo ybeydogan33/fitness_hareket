@@ -529,22 +529,28 @@ span.muted .linkbtn { display: inline; padding: 0; font-size: inherit; }
 .entry.pending .entry-time { color: var(--muted); }
 .entry.pending .entry-body > div:first-child { color: var(--muted); }
 
-/* ============ Kas şeması ============ */
-.body-map { display: flex; align-items: center; gap: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
-.body-figs { display: flex; gap: 6px; flex: none; }
-.body-figs figure { margin: 0; display: grid; justify-items: center; gap: 2px; }
-.body-figs svg { width: 84px; height: auto; display: block; }
-.body-figs svg g { stroke: #1d2128; stroke-width: .7; }
-@media (min-width: 560px) { .body-figs svg { width: 100px; } }
-.body-figs figcaption { font-size: 10.5px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
-.m-base { fill: #30353f; }
-.m { fill: #3a404b; }
-.m.ms { fill: rgba(200, 245, 74, .42); }
-.m.mp { fill: var(--accent); filter: drop-shadow(0 0 3px rgba(200, 245, 74, .55)); }
-.body-legend { display: grid; gap: 6px; font-size: 13px; color: #d9dee6; min-width: 0; }
-.body-legend span { display: flex; gap: 8px; align-items: baseline; }
-.body-legend i { width: 10px; height: 10px; border-radius: 3px; flex: none; transform: translateY(1px); }
-.lg-p { background: var(--accent); }
-.lg-s { background: rgba(200, 245, 74, .42); }
+/* ============ Kas etiketi (görselin köşesinde) ============ */
+.muscle-tag {
+  position: absolute; right: 10px; bottom: 10px; z-index: 2;
+  display: flex; align-items: flex-end; gap: 4px; padding: 7px 8px 6px;
+  background: rgba(255, 255, 255, .94); border-radius: 12px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .35); cursor: zoom-in;
+}
+.muscle-tag svg { height: 92px; width: auto; display: block; }
+.muscle-tag svg polygon, .muscle-big svg polygon { stroke: #fff; stroke-width: 6; stroke-linejoin: round; }
+.muscle-tag .pb, .muscle-big .pb { opacity: .55; }
+@media (min-width: 560px) { .muscle-tag svg { height: 116px; } }
+.muscle-big { width: min(92vw, 560px); background: #fff; color: #1b1f26; border-radius: var(--r-lg); padding: 18px; }
+.muscle-big-figs { display: flex; justify-content: center; gap: 18px; }
+.muscle-big-figs figure { margin: 0; display: grid; justify-items: center; gap: 4px; }
+.muscle-big-figs svg { height: min(52vh, 380px); width: auto; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .18)); }
+.muscle-big-figs figcaption { font-size: 12px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: .08em; }
+.muscle-big-legend { display: grid; gap: 6px; margin-top: 14px; font-size: 14.5px; }
+.muscle-big-legend span { display: flex; gap: 8px; align-items: baseline; }
+.muscle-big-legend i { width: 12px; height: 12px; border-radius: 3px; flex: none; transform: translateY(1px); }
+.muscle-big-legend small { color: #6b7280; }
+.lg-main { background: linear-gradient(135deg, #ff6b5e, #c62828); }
+.lg-sec { background: linear-gradient(135deg, #ffb74d, #ef6c00); }
 .cal-result-day { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 10px; }
 .cal-result-day .linkbtn { text-transform: none; letter-spacing: 0; }
+.today-btn { margin: 0 0 10px; background: var(--accent-soft); border-color: rgba(200, 245, 74, .3); color: var(--accent); }

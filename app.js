@@ -338,73 +338,68 @@
     const [t, rest] = splitTime(text);
     return `<div class="step"><span class="step-ico">${icon(ic)}</span><div><div class="step-label">${label}${t ? ` <span class="step-time">${esc(t)}</span>` : ""}</div><div class="step-text">${esc(rest)}</div></div></div>`;
   }
-  // ---------- Kas şeması (önden / arkadan) ----------
+  // ---------- Kas etiketi (spor aletlerindeki gibi: ana kaslar kırmızı, yardımcılar turuncu) ----------
   // Kodlar: ch göğüs · fd ön omuz · sd yan omuz · rd arka omuz · tr trapez · bi pazı · tri arka kol · fa önkol
   // ab karın · ob yan karın · la kanat · mb sırt ortası · lb bel · gl kalça · qu ön bacak · ha arka bacak · ad iç bacak · abd dış kalça · ca baldır
   const MUS_TR = { ch: "göğüs", fd: "ön omuz", sd: "yan omuz", rd: "arka omuz", tr: "trapez", bi: "pazı", tri: "arka kol", fa: "önkol", ab: "karın", ob: "yan karın", la: "kanat (sırt yanları)", mb: "sırt ortası", lb: "bel", gl: "kalça", qu: "ön bacak", ha: "arka bacak", ad: "iç bacak", abd: "dış kalça", ca: "baldır" };
-  // Her kas: [kod, svg şekli (sol taraf), sağa aynalansın mı]
-  const FRONT = [
-    ["tr", '<path d="M45 30 L35 37 L45 37 Z"/><path d="M55 30 L65 37 L55 37 Z"/>'],
-    ["sd", '<ellipse cx="27" cy="45" rx="4.5" ry="8"/><ellipse cx="73" cy="45" rx="4.5" ry="8"/>'],
-    ["fd", '<ellipse cx="34" cy="42" rx="5.5" ry="7.5"/><ellipse cx="66" cy="42" rx="5.5" ry="7.5"/>'],
-    ["ch", '<path d="M49 37 L39 38 Q34 46 37 54 Q44 58 49 55 Z"/><path d="M51 37 L61 38 Q66 46 63 54 Q56 58 51 55 Z"/>'],
-    ["bi", '<ellipse cx="28" cy="63" rx="5" ry="10"/><ellipse cx="72" cy="63" rx="5" ry="10"/>'],
-    ["fa", '<ellipse cx="25.5" cy="86" rx="4.3" ry="12"/><ellipse cx="74.5" cy="86" rx="4.3" ry="12"/>'],
-    ["ab", '<rect x="44" y="58" width="12" height="33" rx="3"/>'],
-    ["ob", '<path d="M38 57 L43 58 L43 92 L39.5 89 Q35.5 74 38 57 Z"/><path d="M62 57 L57 58 L57 92 L60.5 89 Q64.5 74 62 57 Z"/>'],
-    ["abd", '<ellipse cx="37.5" cy="107" rx="3.5" ry="7"/><ellipse cx="62.5" cy="107" rx="3.5" ry="7"/>'],
-    ["qu", '<ellipse cx="43" cy="129" rx="7" ry="21"/><ellipse cx="57" cy="129" rx="7" ry="21"/>'],
-    ["ad", '<ellipse cx="48.6" cy="117" rx="2.4" ry="11"/><ellipse cx="51.4" cy="117" rx="2.4" ry="11"/>'],
-    ["ca", '<ellipse cx="43" cy="174" rx="5" ry="15"/><ellipse cx="57" cy="174" rx="5" ry="15"/>'],
-  ];
-  const BACK = [
-    ["tr", '<path d="M50 28 L36 38 L44 44 L50 57 L56 44 L64 38 Z"/>'],
-    ["sd", '<ellipse cx="24.5" cy="46" rx="3.5" ry="7"/><ellipse cx="75.5" cy="46" rx="3.5" ry="7"/>'],
-    ["rd", '<ellipse cx="30.5" cy="43" rx="6" ry="8"/><ellipse cx="69.5" cy="43" rx="6" ry="8"/>'],
-    ["tri", '<ellipse cx="28" cy="63" rx="5" ry="10"/><ellipse cx="72" cy="63" rx="5" ry="10"/>'],
-    ["fa", '<ellipse cx="25.5" cy="86" rx="4.3" ry="12"/><ellipse cx="74.5" cy="86" rx="4.3" ry="12"/>'],
-    ["la", '<path d="M37 47 L45 50 L47.5 82 L41 78 Q35 64 37 47 Z"/><path d="M63 47 L55 50 L52.5 82 L59 78 Q65 64 63 47 Z"/>'],
-    ["mb", '<rect x="46" y="56" width="8" height="15" rx="2"/>'],
-    ["lb", '<rect x="44.5" y="73" width="11" height="18" rx="3"/>'],
-    ["gl", '<ellipse cx="44" cy="103" rx="7" ry="8.5"/><ellipse cx="56" cy="103" rx="7" ry="8.5"/>'],
-    ["ha", '<ellipse cx="43" cy="132" rx="6.5" ry="18"/><ellipse cx="57" cy="132" rx="6.5" ry="18"/>'],
-    ["ad", '<ellipse cx="48.8" cy="120" rx="2" ry="8"/><ellipse cx="51.2" cy="120" rx="2" ry="8"/>'],
-    ["ca", '<ellipse cx="43" cy="172" rx="5.5" ry="13"/><ellipse cx="57" cy="172" rx="5.5" ry="13"/>'],
-  ];
-  // Kas olmayan parçalar (baş, boyun, el, diz, ayak, leğen)
-  const BASE = '<ellipse cx="50" cy="14" rx="8.5" ry="10.5"/><rect x="45.5" y="23" width="9" height="8" rx="2"/>'
-    + '<circle cx="25" cy="102" r="3.8"/><circle cx="75" cy="102" r="3.8"/>'
-    + '<path d="M40 92 L60 92 L61 106 L39 106 Z"/>'
-    + '<circle cx="43" cy="153" r="3.6"/><circle cx="57" cy="153" r="3.6"/>'
-    + '<ellipse cx="43" cy="195" rx="5" ry="3"/><ellipse cx="57" cy="195" rx="5" ry="3"/>';
-  function figure(parts, label, p, s) {
-    const g = parts.map(([k, shape]) => `<g class="m ${p.includes(k) ? "mp" : s.includes(k) ? "ms" : ""}">${shape}</g>`).join("");
-    return `<figure><svg viewBox="0 0 100 202" role="img" aria-label="${label}"><g class="m-base">${BASE}</g>${g}</svg><figcaption>${label}</figcaption></figure>`;
-  }
+  // Bizim kodlar -> kas haritasındaki bölgeler (yan omuz ayrı çizilmediği için ön ve arka deltoid birlikte)
+  const POLY_OF = {
+    ch: ["CHEST"], fd: ["FRONT_DELTOIDS"], sd: ["FRONT_DELTOIDS", "BACK_DELTOIDS"], rd: ["BACK_DELTOIDS"], tr: ["TRAPEZIUS", "NECK"],
+    bi: ["BICEPS"], tri: ["TRICEPS"], fa: ["FOREARM"], ab: ["ABS"], ob: ["OBLIQUES"], la: ["UPPER_BACK"], mb: ["UPPER_BACK"],
+    lb: ["LOWER_BACK"], gl: ["GLUTEAL"], qu: ["QUADRICEPS"], ha: ["HAMSTRING"], ad: ["ADDUCTOR"], abd: ["ABDUCTORS"],
+    ca: ["CALVES", "LEFT_SOLEUS", "RIGHT_SOLEUS"],
+  };
+  const parseMus = (mus) => { const [ps, ss] = String(mus || "").split("|"); const p = (ps || "").split(",").filter(Boolean); return { p, s: (ss || "").split(",").filter((x) => x && !p.includes(x)) }; };
   function musclesFor(en, t) {
     if (t && t.mus) return t.mus;
     const id = imgFor(en);
     return (id && typeof EX_MUS !== "undefined" && EX_MUS[id]) || "";
   }
-  function bodyMapHTML(mus) {
-    if (!mus) return "";
-    const [ps, ss] = mus.split("|");
-    const p = (ps || "").split(",").filter(Boolean), s = (ss || "").split(",").filter(Boolean);
+  let gradSeq = 0;
+  function figureSVG(side, p, s) {
+    if (typeof MUSCLE_POLY === "undefined") return "";
+    const main = new Set(p.flatMap((k) => POLY_OF[k] || []));
+    const sec = new Set(s.flatMap((k) => POLY_OF[k] || []));
+    const g = "mg" + (++gradSeq);
+    const vb = side === "front" ? "0 0 1000 1960" : "0 0 1000 2210";
+    const polys = MUSCLE_POLY[side].map(([m, pts]) => {
+      const cls = main.has(m) ? "pm" : sec.has(m) ? "ps" : m === "HEAD" || m === "KNEES" ? "pb" : "pn";
+      const fill = cls === "pm" ? `url(#${g}r)` : cls === "ps" ? `url(#${g}o)` : `url(#${g}n)`;
+      return pts.map((pt) => `<polygon class="${cls}" points="${pt}" fill="${fill}"/>`).join("");
+    }).join("");
+    // Renk geçişleri: sol üstten ışık alıyormuş gibi (hafif 3B etkisi)
+    return `<svg viewBox="${vb}" class="fig-${side}" aria-hidden="true"><defs>
+      <linearGradient id="${g}r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff6b5e"/><stop offset="1" stop-color="#c62828"/></linearGradient>
+      <linearGradient id="${g}o" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb74d"/><stop offset="1" stop-color="#ef6c00"/></linearGradient>
+      <linearGradient id="${g}n" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9aa1ad"/><stop offset="1" stop-color="#5f6672"/></linearGradient>
+    </defs>${polys}</svg>`;
+  }
+  const BACK_FIRST = ["rd", "tri", "la", "mb", "lb", "gl", "ha"];
+  // Görselin köşesindeki küçük etiket
+  function musclePlacardHTML(mus) {
+    const { p, s } = parseMus(mus);
     if (!p.length && !s.length) return "";
-    const back = ["rd", "tri", "la", "mb", "lb", "gl", "ha"].some((k) => p.includes(k));
-    const figs = [figure(FRONT, "Ön", p, s), figure(BACK, "Arka", p, s)];
-    return `<div class="body-map">
-      <div class="body-figs">${(back ? figs.reverse() : figs).join("")}</div>
-      <div class="body-legend">
-        <span><i class="lg-p"></i>${esc(p.map((k) => MUS_TR[k] || k).join(", "))}</span>
-        ${s.length ? `<span><i class="lg-s"></i>${esc(s.map((k) => MUS_TR[k] || k).join(", "))}</span>` : ""}
+    const figs = [figureSVG("front", p, s), figureSVG("back", p, s)];
+    if (BACK_FIRST.some((k) => p.includes(k))) figs.reverse();
+    return `<button class="muscle-tag" data-act="muscles" data-mus="${esc(mus)}" aria-label="Çalışan kaslar: ${esc(p.map((k) => MUS_TR[k] || k).join(", "))}">${figs.join("")}</button>`;
+  }
+  // Büyük hali (dokununca)
+  function muscleBigHTML(mus) {
+    const { p, s } = parseMus(mus);
+    const figs = [`<figure>${figureSVG("front", p, s)}<figcaption>Ön</figcaption></figure>`, `<figure>${figureSVG("back", p, s)}<figcaption>Arka</figcaption></figure>`];
+    if (BACK_FIRST.some((k) => p.includes(k))) figs.reverse();
+    return `<div class="muscle-big">
+      <div class="muscle-big-figs">${figs.join("")}</div>
+      <div class="muscle-big-legend">
+        <span><i class="lg-main"></i><b>Ana kas:</b> ${esc(p.map((k) => MUS_TR[k] || k).join(", "))}</span>
+        ${s.length ? `<span><i class="lg-sec"></i><b>Yardımcı:</b> ${esc(s.map((k) => MUS_TR[k] || k).join(", "))}</span>` : ""}
+        <small>Kırmızı bölgelerde yanma hissetmelisin.</small>
       </div>
     </div>`;
   }
-  function targetHTML(t, mus) {
-    if (!t && !mus) return "";
+  function targetHTML(t) {
+    if (!t) return "";
     return `<div class="target">
-      ${bodyMapHTML(mus)}
       ${t ? `<div class="target-row">${icon("target")}<div><span class="t-label">Çalışan bölge</span><b>${esc(t.m)}</b></div></div>
       <div class="target-row">${icon("flame")}<div><span class="t-label">Nerede yanmalı</span>${esc(t.f)}</div></div>
       ${t.w ? `<div class="target-warn">${esc(t.w)}</div>` : ""}` : ""}
@@ -453,12 +448,13 @@
           ${animHTML(img, ex.tr)}
           <span class="ex-num">${i + 1}</span>
           <span class="ex-target">${ex.sets} × ${esc(ex.reps)}</span>
+          ${musclePlacardHTML(musclesFor(ex.en, targetFor(ex.en)))}
         </div>
         <div class="ex-body">
           <h3>${esc(ex.tr)}</h3>
           <div class="en">${esc(ex.en)}</div>
           ${ex.desc ? `<p class="ex-desc">${esc(ex.desc)}</p>` : ""}
-          ${(() => { const t = targetFor(ex.en); return targetHTML(t, musclesFor(ex.en, t)); })()}
+          ${targetHTML(targetFor(ex.en))}
           <div class="ex-foot">
             <span class="rest-time">${icon("clock")} ${i < 3 ? "75–90 sn" : "60 sn"} dinlenme</span>
             <span class="ex-actions">
@@ -478,6 +474,14 @@
     const el = ev.target.closest("[data-act]");
     if (!el || !el.closest("main")) return;
     if (el.dataset.act === "pause") { el.classList.toggle("paused"); return; }
+    if (el.dataset.act === "muscles") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const lb = $("#lightbox");
+      lb.innerHTML = `<button class="icon-btn lb-close" aria-label="Kapat">${icon("x")}</button>${muscleBigHTML(el.dataset.mus)}`;
+      lb.hidden = false;
+      return;
+    }
     if (el.dataset.act === "zoom") {
       ev.preventDefault();
       const lb = $("#lightbox");
@@ -1425,7 +1429,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const def = r.deficit;
     const cls = def >= 0 ? "good" : "bad";
     return `<div class="card cal-result">
-      ${k ? `<div class="cal-result-day">${esc(longDate(k))}${k !== calDate ? ` <button class="linkbtn" data-preview-close>× kapat</button>` : ""}</div>` : ""}
+      ${k ? `<div class="cal-result-day">${esc(longDate(k))}${k !== calDate ? ` <button class="linkbtn" data-preview-close>${calDate === iso(today) ? "Bugüne dön" : "Seçili güne dön"}</button>` : ""}</div>` : ""}
       <div class="cal-big ${cls}"><span>${def >= 0 ? "Kalori açığı" : "Kalori fazlası"}</span><b>${fmt(Math.abs(def))}</b><small>kcal</small></div>
       <div class="cal-sum">
         <div><span>Alınan</span><b>${fmt(r.intake)}</b></div>
@@ -1603,6 +1607,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
           <input type="date" id="calDate" value="${calDate}" max="${iso(today)}"></label>
         <button class="icon-btn" data-day-shift="1" aria-label="Sonraki gün" ${isToday ? "disabled" : ""}>${icon("right")}</button>
       </div>
+      ${!isToday ? `<button class="btn block today-btn" id="goToday">${icon("calendar")} Bugüne dön</button>` : ""}
       <div id="syncNote" class="sync-note small"></div>
       ${chatCardHTML("food")}
       <div class="card" id="dayCard">${dayCardHTML()}</div>
@@ -1677,7 +1682,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     if (t.dataset.dayShift) {
       const nk = shiftDay(calDate, +t.dataset.dayShift);
       if (nk > iso(today)) return;
-      calDate = nk; previewDay = null; renderCal();
+      const y = window.scrollY; calDate = nk; previewDay = null; renderCal(); restoreDrafts(); window.scrollTo(0, y);
       return;
     }
     if (t.id === "calGo") {
@@ -1730,6 +1735,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     }
     if (t.dataset.calDay) { showPreview(t.dataset.calDay); return; }
     if (t.dataset.previewClose != null) { showPreview(calDate); return; }
+    if (t.id === "goToday") { const y = window.scrollY; calDate = iso(today); previewDay = null; renderCal(); restoreDrafts(); window.scrollTo(0, y); return; }
   });
   $("#view-cal").addEventListener("keydown", (ev) => {
     if (ev.target.id === "calText" && ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); $("#calGo")?.click(); }
