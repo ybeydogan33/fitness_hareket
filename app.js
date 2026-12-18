@@ -1749,7 +1749,6 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     sec.innerHTML = `
       ${profileOk() ? `
       ${historyHTML()}
-      <div id="calResult">${previewHTML()}</div>
       <div class="day-nav">
         <button class="icon-btn" data-day-shift="-1" aria-label="Önceki gün">${icon("left")}</button>
         <label class="day-nav-mid"><b>${esc(dayLabel(calDate))}</b><span class="muted small">${esc(longDate(calDate))}</span>
@@ -1758,7 +1757,8 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       </div>
       ${!isToday ? `<button class="btn block today-btn" id="goToday">${icon("calendar")} Bugüne dön</button>` : ""}
       <div id="syncNote" class="sync-note small"></div>
-      <div class="card" id="dayCard">${dayCardHTML()}</div>` : ""}
+      <div class="card" id="dayCard">${dayCardHTML()}</div>
+      <div id="calResult">${previewHTML()}</div>` : ""}
       ${!profileOk() || $("#view-cal").dataset.editProfile ? `
       <div class="card">
         <h2>Bilgilerin</h2>
