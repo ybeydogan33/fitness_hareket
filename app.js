@@ -1128,8 +1128,8 @@ Sadece şu JSON'u döndür:
     throw lastErr || new Error("Gemini'ye ulaşılamadı");
   }
   const profileLine = () => `Profil: ${profile.sex === "e" ? "Erkek" : "Kadın"}, ${profile.age} yaş, ${profile.height} cm, ${profile.weight} kg. Hiç hareket etmeden günlük yakımı ~${fmt(baseBurn(profile))} kcal.`;
-  function askEntry(k, text) {
-    const prev = (cal[k]?.entries || []).map((e) => `- ${e.time} · ${e.text} → ${[...e.foods.map((f) => `${f.name} ${f.kcal} kcal`), ...e.acts.map((a) => `${a.name} −${a.kcal} kcal`)].join(", ") || "kalem yok"}`).join("\n");
+  function askEntry(k, text, skipId) {
+    const prev = (cal[k]?.entries || []).filter((e) => e.id !== skipId).map((e) => `- ${e.time} · ${e.text} → ${[...e.foods.map((f) => `${f.name} ${f.kcal} kcal`), ...e.acts.map((a) => `${a.name} −${a.kcal} kcal`)].join(", ") || "kalem yok"}`).join("\n");
     return gemini(SYS, [{ text: `${profileLine()}\nTarih: ${longDate(k)}. Şu an saat: ${hhmmNow()}.\n\nO günün önceki kayıtları:\n${prev || "(henüz yok)"}\n\nYENİ NOT:\n${text}` }], 0.2, null, true, false, "entry"); // kalori hesabı: en iyi model (önce Flash)
   }
   const hhmmNow = () => new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
@@ -1690,10 +1690,13 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       let item;
       while ((item = pendingQ.find((x) => !x.err))) {
         try {
-          const data = await askEntry(item.k, item.text);
+          const data = await askEntry(item.k, item.text, item.replace);
           if (!pendingQ.some((x) => x.id === item.id)) continue; // bu sırada vazgeçildi
           const e = entryFrom(item.text, data, item.time);
-          cal[item.k] = dayFromEntries([...entriesOf(item.k), e], cal[item.k]);
+          const list = entriesOf(item.k);
+          const old = item.replace && list.find((x) => x.id === item.replace);
+          // Düzenleme: eski kaydın yerine geçer (aynı kimlik); değilse yeni kayıt olarak eklenir
+          cal[item.k] = dayFromEntries(old ? list.map((x) => (x.id === item.replace ? { ...e, id: old.id, ts: old.ts } : x)) : [...list, e], cal[item.k]);
           saveCalDay(item.k);
           pendingQ = pendingQ.filter((x) => x.id !== item.id);
           savePending();
@@ -1718,7 +1721,20 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     </div>`;
   }
   const openEntries = new Set(); // detayı açılan kayıtlar
+  let editingEntry = null;        // düzenlenen kaydın kimliği
   function entryHTML(e) {
+    if (pendingQ.some((x) => x.replace === e.id && !x.err)) {
+      return `<div class="entry pending"><span class="entry-time">${esc(e.time)}</span>
+        <div class="entry-body"><div>${esc((pendingQ.find((x) => x.replace === e.id) || {}).text || e.text)}</div>
+        <div class="entry-items"><span class="typing">${icon("sparkle")} yeniden hesaplanıyor…</span></div></div><div class="entry-side"></div></div>`;
+    }
+    if (editingEntry === e.id) {
+      return `<div class="entry editing"><span class="entry-time">${esc(e.time)}</span>
+        <div class="entry-body">
+          <textarea id="editEntryText" class="chat-input edit-entry" rows="2">${esc(e.text)}</textarea>
+          <div class="btn-row" style="margin-top:8px"><button class="btn primary" data-entry-save="${esc(e.id)}">Güncelle</button><button class="btn" data-entry-cancel>Vazgeç</button></div>
+        </div><div class="entry-side"></div></div>`;
+    }
     const inK = e.foods.reduce((s, f) => s + f.kcal, 0), outK = e.acts.reduce((s, a) => s + a.kcal, 0);
     const items = [...e.foods.map((f) => `${esc(f.name)} <b>+${fmt(f.kcal)}</b>`), ...e.acts.map((a) => `${esc(a.name)} <b class="good">−${fmt(a.kcal)}</b>`)];
     const open = openEntries.has(e.id);
@@ -1730,7 +1746,9 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
           ${inK || outK ? `<div class="entry-items">Toplam: ${inK ? `<b>+${fmt(inK)}</b> alınan` : ""}${inK && outK ? " · " : ""}${outK ? `<b class="good">−${fmt(outK)}</b> yakılan` : ""}</div>` : ""}
           ${e.note ? `<div class="entry-note">${esc(e.note)}</div>` : ""}` : ""}
       </div>
-      <div class="entry-side"><button class="icon-btn" data-entry-del="${esc(e.id)}" aria-label="Kaydı sil">${icon("x")}</button></div>
+      <div class="entry-side">
+        <button class="icon-btn" data-entry-edit="${esc(e.id)}" aria-label="Düzenle">${icon("pencil")}</button>
+        <button class="icon-btn" data-entry-del="${esc(e.id)}" aria-label="Kaydı sil">${icon("x")}</button></div>
     </div>`;
   }
   function dayCardHTML() {
@@ -1738,7 +1756,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const r = cal[calDate];
     const isToday = calDate === iso(today);
     return `<h2>${isToday ? "Bugünkü kalori" : esc(dayLabel(calDate)) + " kalorisi"}</h2>
-      ${(() => { const pend = pendingQ.filter((x) => x.k === calDate); return entries.length || pend.length ? `<div class="entries">${entries.map(entryHTML).join("")}${pend.map(pendingHTML).join("")}</div>` : `<p class="muted small chat-empty">${isToday ? "Bugün için henüz kayıt yok." : "Bu gün için kayıt yok."}</p>`; })()}
+      ${(() => { const pend = pendingQ.filter((x) => x.k === calDate && (!x.replace || x.err)); return entries.length || pend.length ? `<div class="entries">${entries.map(entryHTML).join("")}${pend.map(pendingHTML).join("")}</div>` : `<p class="muted small chat-empty">${isToday ? "Bugün için henüz kayıt yok." : "Bu gün için kayıt yok."}</p>`; })()}
       ${r ? `<div class="day-total">
         <span>Alınan <b>${fmt(r.intake)}</b></span><span>Yakılan <b>${fmt(r.burn)}</b></span>
         <span>${r.deficit >= 0 ? "Açık" : "Fazla"} <b class="${r.deficit >= 0 ? "good" : "bad"}">${fmt(Math.abs(r.deficit))}</b></span>
@@ -1877,6 +1895,32 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     if (t.dataset.pendDel) {
       pendingQ = pendingQ.filter((y) => y.id !== t.dataset.pendDel);
       savePending(); renderCal(); restoreDrafts();
+      return;
+    }
+    if (t.dataset.entryEdit) {
+      editingEntry = t.dataset.entryEdit;
+      const txt = $("#calText")?.value || "";
+      $("#dayCard").innerHTML = dayCardHTML(); if ($("#calText")) $("#calText").value = txt; renderUsage();
+      const ta = $("#editEntryText"); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+      return;
+    }
+    if (t.dataset.entryCancel != null) {
+      editingEntry = null;
+      const txt = $("#calText")?.value || "";
+      $("#dayCard").innerHTML = dayCardHTML(); if ($("#calText")) $("#calText").value = txt; renderUsage();
+      return;
+    }
+    if (t.dataset.entrySave) {
+      const id = t.dataset.entrySave;
+      const text = $("#editEntryText").value.trim();
+      const e = entriesOf(calDate).find((x) => x.id === id);
+      if (!e || text.length < 2) return;
+      editingEntry = null;
+      if (text === e.text) { renderCal(); restoreDrafts(); return; }
+      pendingQ.push({ id: Date.now().toString(36), k: calDate, text, time: e.time, replace: id });
+      savePending();
+      renderCal(); restoreDrafts();
+      processQueue();
       return;
     }
     if (t.dataset.entryDel) {
