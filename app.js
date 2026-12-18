@@ -17,7 +17,7 @@
   const modeOf = (k) => modes[k] || (localStorage.getItem("fitness-gemini-key") ? "api" : "gem");
   const modeToggleHTML = (k) => `<div class="mode-toggle" role="group" aria-label="Nasıl çalışsın">
       <button data-mode-for="${k}" data-mode="api" class="${modeOf(k) === "api" ? "active" : ""}">Sitede (API)</button>
-      <button data-mode-for="${k}" data-mode="gem" class="${modeOf(k) === "gem" ? "active" : ""}">Gem ile (Pro)</button>
+      <button data-mode-for="${k}" data-mode="gem" class="${modeOf(k) === "gem" ? "active" : ""}">Gemini'de (Pro)</button>
     </div>`;
   let stored = readJSON(PROG_KEY) || { text: DEFAULT_PROGRAM, imgs: {}, targets: {} };
 
@@ -455,16 +455,16 @@ Sadece şu JSON'u döndür:
     const gem = modeOf("edit") === "gem";
     return `<h2>${icon("sparkle")} Gemini ile değiştir</h2>
       <p class="muted small">${gem
-        ? "Ne değişsin yaz, <b>Gem'de değiştir</b>'e bas: istek ve mevcut program kopyalanır, Gemini açılır. Yapıştır; Gem programın tamamını yeni haliyle yazar. Onu aşağıdaki <b>Program metni</b> kutusuna yapıştır, <b>Önizle</b>, <b>Kaydet</b>."
+        ? "Ne değişsin yaz, <b>Gemini'de değiştir</b>'e bas: istek ve mevcut program kopyalanır, Gemini açılır. Yapıştır; Gemini programın tamamını yeni haliyle yazar. Onu aşağıdaki <b>Program metni</b> kutusuna yapıştır, <b>Önizle</b>, <b>Kaydet</b>."
         : "Ne değişsin, normal konuşur gibi yaz. Gemini programı günceller, aşağıda önizlemesi çıkar; beğenirsen <b>Kaydet</b>'e bas."}</p>
       <textarea id="aiEdit" rows="3" placeholder="Örn: Salı günü dips makinesi yerine başka bir arka kol hareketi koy.&#10;Off günü Pazar olsun, Cuma göğüs yapayım.&#10;Omuz gününe 1 karın hareketi daha ekle, hepsi makinede olsun.">${esc(txt)}</textarea>
       <div class="btn-row ai-actions">
         ${gem
-          ? `<a class="btn primary" id="aiGem" href="${esc(gemLink(null))}" target="_blank" rel="noopener">${icon("sparkle")} Gem'de değiştir</a>`
+          ? `<a class="btn primary" id="aiGem" href="${esc(gemLink(null))}" target="_blank" rel="noopener">${icon("sparkle")} Gemini'de değiştir</a>`
           : `<button class="btn primary" id="aiGo">${icon("sparkle")} Değiştir</button>
              <button class="btn" id="aiUndo" ${aiUndo == null ? "hidden" : ""}>Geri al</button>`}
       </div>
-      <div id="aiMsg" class="small" style="margin-top:8px">${!gem && !localStorage.getItem("fitness-gemini-key") ? `<span class="muted">Bunun için <button class="linkbtn" data-goto="settings">Ayarlar</button>'dan Gemini anahtarını gir ya da "Gem ile" moduna geç.</span>` : ""}</div>
+      <div id="aiMsg" class="small" style="margin-top:8px">${!gem && !localStorage.getItem("fitness-gemini-key") ? `<span class="muted">Bunun için <button class="linkbtn" data-goto="settings">Ayarlar</button>'dan Gemini anahtarını gir ya da "Gemini'de (Pro)" moduna geç.</span>` : ""}</div>
       ${modeToggleHTML("edit")}`;
   }
   function editGemPrompt(current, ask) {
@@ -588,7 +588,7 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
       navigator.clipboard?.writeText(editGemPrompt($("#progText").value, $("#aiEdit").value.trim())).catch(() => {});
       const am = $("#aiMsg");
       am.className = "small good";
-      am.textContent = "Kopyalandı. Gemini'de yapıştırıp gönder; Gem'in yazdığı programı (kod bloğunun içini) aşağıdaki Program metni kutusuna yapıştır, Önizle, Kaydet.";
+      am.textContent = "Kopyalandı. Gemini'de yapıştırıp gönder; Gemini'nin yazdığı programı (kod bloğunun içini) aşağıdaki Program metni kutusuna yapıştır, Önizle, Kaydet.";
       return;
     }
     const t = ev.target;
@@ -1127,8 +1127,8 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   // ---------- Gem (Gemini uygulamasında, Pro hesapla) ----------
   const GEM_HOME = "https://gemini.google.com/app";
   const isGemURL = (u) => /^https:\/\/gemini\.google\.com\//.test(u || "");
-  // Önce o türün devam eden Gemini sohbeti, yoksa Gem, yoksa Gemini ana sayfası
-  const gemLink = (kind) => (kind && isGemURL(profile.gemChats?.[kind]) ? profile.gemChats[kind] : isGemURL(profile.gemUrl) ? profile.gemUrl : GEM_HOME);
+  // Önce o türün devam eden Gemini sohbeti, yoksa Gemini (beceri sohbette "/" ile seçilir)
+  const gemLink = (kind) => (kind && isGemURL(profile.gemChats?.[kind]) ? profile.gemChats[kind] : GEM_HOME);
   function gemInstructions() {
     const b = budgetInfo(iso(today));
     const days = PROGRAM.week.map((w, i) => (w ? `${DAY_NAMES[i]}: ${w.title}` : `${DAY_NAMES[i]}: off`)).join("; ");
@@ -1185,8 +1185,8 @@ Ağrı, sakatlık gibi sağlık sorularında genel ve güvenli bilgi ver, teşhi
       ${histOpen[kind] ? `<div class="thread-list">${histHTML(kind)}</div>` : ""}
       <p class="muted small">${gem
         ? (kind === "food"
-          ? "Sorunu yaz, <b>Gemini'de sor</b>'a bas: günün bilgisi ve sorun kopyalanır, Gemini açılır; yapıştır. Fotoğrafları Gemini'de ekle."
-          : "Sorunu yaz, <b>Gemini'de sor</b>'a bas: sorun kopyalanır, Gemini açılır; yapıştır.")
+          ? "Sorunu yaz, <b>Gemini'de sor</b>'a bas: günün bilgisi ve sorun kopyalanır, Gemini açılır; yapıştır. Yeni sohbetse önce <b>/</b> yazıp <b>Antrenman Asistanı</b> becerisini seç. Fotoğrafları Gemini'de ekle."
+          : "Sorunu yaz, <b>Gemini'de sor</b>'a bas: sorun kopyalanır, Gemini açılır; yapıştır. Yeni sohbetse önce <b>/</b> yazıp <b>Antrenman Asistanı</b> becerisini seç.")
         : (kind === "food"
           ? "Seçenekleri yaz ya da menünün, rafın, yemek uygulamasının ekran görüntüsünü ekle: en iyisini ve <b>ne kadar</b> yemen gerektiğini söyler."
           : "Her şeyi sorabilirsin: dizim ağrıyor ne yapayım, antrenmana gitmesem olur mu, ya da tamamen başka bir konu.")}
@@ -1202,7 +1202,7 @@ Ağrı, sakatlık gibi sağlık sorularında genel ve güvenli bilgi ver, teşhi
         <a class="btn primary block gem-go" data-gem-ask="${kind}" href="${esc(gemLink(kind))}" target="_blank" rel="noopener">${icon("sparkle")} Gemini'de sor</a>
         <details class="gem-chat-link" ${gchat ? "" : "open"}>
           <summary class="small">${gchat ? "✓ Hep aynı Gemini sohbeti açılıyor" : "Hep aynı Gemini sohbetinde devam et"}</summary>
-          <p class="muted small">Gemini'de bu iş için kullandığın sohbeti aç, adres çubuğundaki bağlantıyı (<code>gemini.google.com/app/…</code>) yapıştır. Düğme hep o sohbeti açar. <b>Yeni sohbet</b> bu bağlantıyı siler.</p>
+          <p class="muted small">Gemini'de bu iş için kullandığın sohbeti aç (becerini seçip ilk mesajı yazdıktan sonra), adres çubuğundaki bağlantıyı (<code>gemini.google.com/app/…</code>) yapıştır. Düğme hep o sohbeti açar. <b>Yeni sohbet</b> bu bağlantıyı siler.</p>
           <div class="btn-row">
             <input id="gemChatUrl-${kind}" type="url" class="pick-q" style="flex:1;margin:0;min-width:0" placeholder="https://gemini.google.com/app/..." value="${esc(gchat)}">
             <button class="btn" data-gem-chat-save="${kind}">Kaydet</button>
@@ -1217,7 +1217,7 @@ Ağrı, sakatlık gibi sağlık sorularında genel ve güvenli bilgi ver, teşhi
       ${modeToggleHTML(K.mode)}
     </div>`;
   }
-  const noKeyHint = () => `<span class="muted">Bunun için <button class="linkbtn" data-goto="settings">Ayarlar</button>'dan Gemini anahtarını gir ya da "Gem ile" moduna geç.</span>`;
+  const noKeyHint = () => `<span class="muted">Bunun için <button class="linkbtn" data-goto="settings">Ayarlar</button>'dan Gemini anahtarını gir ya da "Gemini'de (Pro)" moduna geç.</span>`;
   function rerenderChat(kind, scroll) {
     const card = $("#chatCard-" + kind);
     if (!card) return;
@@ -1249,7 +1249,8 @@ Ağrı, sakatlık gibi sağlık sorularında genel ve güvenli bilgi ver, teşhi
       const kind = ga.dataset.gemAsk;
       const q = $("#chatText-" + kind)?.value.trim() || "";
       navigator.clipboard?.writeText(gemContext(kind, q)).catch(() => {});
-      chatMsg(kind, (kind === "food" ? "Günün bilgisi kopyalandı" : "Kopyalandı") + ": Gemini'de mesaj kutusuna yapıştır" + (q ? " (sorun da içinde)." : ", sonra sorunu yaz."), "good");
+      const fresh = !isGemURL(profile.gemChats?.[kind]);
+      chatMsg(kind, (kind === "food" ? "Günün bilgisi kopyalandı" : "Kopyalandı") + ": Gemini'de " + (fresh ? "önce / yazıp Antrenman Asistanı'nı seç, sonra " : "") + "mesaj kutusuna yapıştır" + (q ? " (sorun da içinde)." : ", sonra sorunu yaz."), "good");
       return;
     }
     const t = ev.target.closest("button");
@@ -1279,7 +1280,7 @@ Ağrı, sakatlık gibi sağlık sorularında genel ve güvenli bilgi ver, teşhi
         profile = { ...profile, gemChats: { ...(profile.gemChats || {}), [kind]: "" } };
         saveProfile();
         rerenderChat(kind);
-        chatMsg(kind, "Bağlantı silindi. Gemini'de yeni bir sohbet başlat, istersen onun bağlantısını buraya kaydet.", "good");
+        chatMsg(kind, "Bağlantı silindi. Gemini'de yeni bir sohbet başlat (/ ile Antrenman Asistanı'nı seç), istersen onun bağlantısını buraya kaydet.", "good");
         return;
       }
       if (cur && !cur.msgs.length) { rerenderChat(kind); chatMsg(kind, "Zaten yeni bir sohbettesin.", "good"); return; }
@@ -1434,11 +1435,11 @@ ${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
     const ph = "Örn: 11.000 adım attım. Sabah 25 dk eğimli yürüyüş (15 eğim 5 hız), akşam göğüs antrenmanı 50 dk + 15 dk yürüyüş.\nKahvaltı: 3 yumurta, 2 dilim peynir, 5 zeytin, 1 dilim ekmek.\nÖğle: tavuk döner dürüm, ayran.\nAkşam: 1 tabak kuru fasulye, yarım tabak pilav, salata.\nAra: 1 muz, 1 avuç fındık, 2 çay şekersiz.";
     return `<h2>${calDate === iso(today) ? "Bugün" : esc(dayLabel(calDate))} nasıl geçti?</h2>
       <p class="muted small">${gem
-        ? "Gününü yaz (Gem'de konuştuysan boş bırakabilirsin), <b>Gem'de hesapla</b>'ya bas, Gemini'de yapıştır. Gem'in en sonda yazdığı iki sayıyı aşağıya gir, <b>Kaydet</b>."
+        ? "Gününü yaz (Gemini'de konuştuysan boş bırakabilirsin), <b>Gemini'de hesapla</b>'ya bas, Gemini'de yapıştır. Gemini'nin en sonda yazdığı iki sayıyı aşağıya gir, <b>Kaydet</b>."
         : "Gün sonunda Gemini'ye anlattığın gibi yaz: adım, spor, yediğin içtiğin her şey. Ne kadar detaylı (miktar, porsiyon) yazarsan o kadar doğru çıkar."}</p>
       <textarea id="calText" rows="${gem ? 5 : 8}" placeholder="${esc(ph)}">${esc(day?.text || "")}</textarea>
       ${gem ? `
-        <a class="btn primary block gem-go" id="calGem" href="${esc(gemLink("food"))}" target="_blank" rel="noopener">${icon("sparkle")} Gem'de hesapla</a>
+        <a class="btn primary block gem-go" id="calGem" href="${esc(gemLink("food"))}" target="_blank" rel="noopener">${icon("sparkle")} Gemini'de hesapla</a>
         <div class="prof-grid" style="margin-top:12px">
           <label>Alınan (kcal)<input id="mIntake" type="number" inputmode="numeric" value="${day ? esc(day.intake) : ""}" placeholder="TOPLAM ALINAN"></label>
           <label>Spor + adım (kcal)<input id="mExtra" type="number" inputmode="numeric" value="${day ? esc(day.burn - day.base) : ""}" placeholder="EK YAKIM"></label>
@@ -1518,20 +1519,16 @@ ${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
   }
 
   function gemSetupHTML() {
-    const has = isGemURL(profile.gemUrl);
-    return `<h2>Pro hesabınla Gem</h2>
-      <p class="muted small">"Gem ile (Pro)" modu bununla çalışır: düğmeler o günün bilgisini kopyalayıp Gemini'yi açar, Pro hesabınla yazarsın, sohbetler Gemini'nin geçmişinde kalır. Bir kere kendi Gem'ini kur:</p>
+    return `<h2>Pro hesabınla Gemini becerisi</h2>
+      <p class="muted small">"Gemini'de (Pro)" modu bununla çalışır: düğmeler bilgiyi kopyalayıp Gemini'yi açar, Pro hesabınla yazarsın, sohbetler Gemini'nin geçmişinde kalır. Google, Gem'leri 17 Aralık 2026'da "beceri" (skill) yaptı; bir kere kendi becerini kur:</p>
       <ol class="rules small">
         <li>Aşağıdaki <b>Talimatı kopyala</b>'ya bas.</li>
-        <li><a href="https://gemini.google.com/gems/create" target="_blank" rel="noopener">Gem oluştur</a> sayfasını aç. Ad: "Antrenman Asistanı". Talimatlar kutusuna yapıştır, <b>Kaydet</b>.</li>
-        <li>Gem'i aç, adres çubuğundaki bağlantıyı (<code>gemini.google.com/gem/…</code>) kopyala, aşağıya yapıştır.</li>
+        <li><a href="https://gemini.google.com/customize/skills" target="_blank" rel="noopener">Gemini → Özelleştir → Beceriler</a> sayfasını aç, <b>Oluştur</b>. Ad: <b>Antrenman Asistanı</b>. Talimat kutusuna yapıştır, kaydet. (Eski Gem'in otomatik beceri olduysa onu düzenleyebilirsin.)</li>
+        <li>Gemini'de sohbete başlarken mesaj kutusuna <b>/</b> yaz, listeden <b>Antrenman Asistanı</b>'nı seç, sonra yapıştır.</li>
+        <li>Hep aynı sohbette devam etmek için o sohbetin adresini (<code>gemini.google.com/app/…</code>) "Ne yesem?" ya da Sohbet kartındaki <b>Hep aynı Gemini sohbetinde devam et</b> kutusuna kaydet.</li>
       </ol>
-      <div class="btn-row" style="margin-bottom:8px"><button class="btn" id="gemInstr">Talimatı kopyala</button></div>
-      <div class="btn-row">
-        <input id="gemUrl" type="url" autocomplete="off" placeholder="https://gemini.google.com/gem/..." class="pick-q" style="flex:1;margin:0;min-width:0" value="${esc(profile.gemUrl || "")}">
-        <button class="btn primary" id="gemUrlSave">Kaydet</button>
-      </div>
-      <div id="gemSetupMsg" class="small ${has ? "good" : "muted"}" style="margin-top:6px">${has ? "✓ Gem bağlı. Kilon ya da hedefin değişirse talimatı yeniden kopyalayıp Gem'de güncelle." : "Gem bağlanmadıysa düğmeler normal Gemini'yi açar."}</div>`;
+      <div class="btn-row"><button class="btn" id="gemInstr">Talimatı kopyala</button></div>
+      <div id="gemSetupMsg" class="small muted" style="margin-top:6px">Kilon ya da hedefin değişirse talimatı yeniden kopyalayıp becerini güncelle.</div>`;
   }
 
   function gemCardHTML() {
@@ -1605,7 +1602,7 @@ ${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
       const intake = n0($("#mIntake").value), extra = n0($("#mExtra").value);
       if (!(intake > 0)) { calMsg("Alınan kaloriyi gir.", "bad"); return; }
       const base = baseBurn(profile);
-      cal[calDate] = { text: $("#calText").value.trim(), foods: [{ name: "Gem'in hesabı (toplam)", kcal: intake, protein: 0 }], acts: extra ? [{ name: "Spor + adım (Gem'in hesabı)", kcal: extra }] : [], intake, base, burn: base + extra, protein: 0, deficit: base + extra - intake, note: "", manual: 1, u: Date.now() };
+      cal[calDate] = { text: $("#calText").value.trim(), foods: [{ name: "Gemini'nin hesabı (toplam)", kcal: intake, protein: 0 }], acts: extra ? [{ name: "Spor + adım (Gemini'nin hesabı)", kcal: extra }] : [], intake, base, burn: base + extra, protein: 0, deficit: base + extra - intake, note: "", manual: 1, u: Date.now() };
       saveCalDay(calDate);
       renderCal();
       $("#calResult")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1697,18 +1694,8 @@ ${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
     if (t.id === "gemInstr") {
       const gm = $("#gemSetupMsg");
       navigator.clipboard?.writeText(gemInstructions()).then(
-        () => { gm.className = "small good"; gm.textContent = "✓ Talimat kopyalandı. Gem oluştur sayfasında Talimatlar kutusuna yapıştır."; },
+        () => { gm.className = "small good"; gm.textContent = "✓ Talimat kopyalandı. Beceriler sayfasında Oluştur'a bas, talimat kutusuna yapıştır."; },
         () => { gm.className = "small bad"; gm.textContent = "Kopyalanamadı."; });
-      return;
-    }
-    if (t.id === "gemUrlSave") {
-      const v = $("#gemUrl").value.trim();
-      const gm = $("#gemSetupMsg");
-      if (v && !isGemURL(v)) { gm.className = "small bad"; gm.textContent = "Bağlantı https://gemini.google.com/ ile başlamalı."; return; }
-      profile = { ...profile, gemUrl: v };
-      saveProfile();
-      renderSettings();
-      $("#gemSetupCard")?.scrollIntoView({ block: "start" });
       return;
     }
     if (t.id === "gemOff") {
@@ -1725,7 +1712,7 @@ ${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
     }
   });
 
-  // Mod seçici (Sitede / Gem ile) ve "Ayarlar'a git" bağlantıları
+  // Mod seçici (Sitede / Gemini'de) ve "Ayarlar'a git" bağlantıları
   document.addEventListener("click", (ev) => {
     const go = ev.target.closest("[data-goto]");
     if (go) { showView(go.dataset.goto); renderAll(); window.scrollTo({ top: 0 }); return; }
