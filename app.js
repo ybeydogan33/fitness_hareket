@@ -969,7 +969,7 @@ Sadece şu JSON'u döndür:
   }
   const verOf = (id) => parseFloat((id.match(/gemini-(\d+(?:\.\d+)?)-/) || [])[1] || 0);
   // Flash'ların her sürümünün ayrı günlük kotası var: önce Flash'lar (yeniden eskiye), sonra Flash-Lite'lar.
-  // liteFirst: öncelikli olmayan işler (Ne yesem?) önce Flash-Lite ile; Flash kotası kalori hesabına kalsın.
+  // liteFirst: öncelikli olmayan işler (Ne yesem?, Sohbet) önce Flash-Lite ile; Flash kotası kalori hesabına kalsın.
   async function modelChain(liteFirst) {
     const ids = await modelIds();
     const pick = (re) => ids.filter((i) => re.test(i)).sort((a, b) => verOf(b) - verOf(a));
@@ -1183,7 +1183,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       const d = await gemini(sysFor(kind), null, 0.4, contents, true, true); // Ne yesem?: önce Flash-Lite, Flash hakkı kalori hesabına kalsın
       t.msgs.push({ r: "m", d: { answer: String(d.answer || ""), options: Array.isArray(d.options) ? d.options : [], tip: String(d.tip || "") }, model: lastModel, ts: Date.now() });
     } else {
-      const x = await gemini(sysFor(kind), null, 0.7, contents, false);
+      const x = await gemini(sysFor(kind), null, 0.7, contents, false, true); // Sohbet: önce Flash-Lite
       t.msgs.push({ r: "m", x: String(x || "").trim(), model: lastModel, ts: Date.now() });
     }
     saveThread(t.id);
@@ -1676,7 +1676,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       <p class="muted small" style="margin:6px 0 10px">Otomatik önerilir. Ücretsiz katmanda Pro kapalı (seçersen hep Flash'a düşer); Pro için AI Studio'da faturalandırma açılmalı.</p>
       <h3 class="cal-h">Kota ve kullanım</h3>
       <div id="usageBox"></div>
-      <p class="muted small" style="margin:8px 0 0">Ücretsiz katman (AI Studio'ya göre): her Flash sürümü günde <b>20</b>, Flash-Lite 3.x günde <b>500</b> istek; dakikada 5 (Lite 15). Kalori hesabı (günün kaydı) ve Sohbet önce Flash'ları sırayla kullanır (her sürümün ayrı 20 hakkı var), sonra Flash-Lite'a geçer. Ne yesem? doğrudan Flash-Lite ile cevaplanır, Flash hakkın kalori hesabına kalır. Hepsi doluysa mesajın kayıtlı kalır, kota yenilenince yeniden gönderebilirsin.</p>
+      <p class="muted small" style="margin:8px 0 0">Ücretsiz katman (AI Studio'ya göre): her Flash sürümü günde <b>20</b>, Flash-Lite 3.x günde <b>500</b> istek; dakikada 5 (Lite 15). Kalori hesabı (günün kaydı) önce Flash'ları sırayla kullanır (her sürümün ayrı 20 hakkı var), sonra Flash-Lite'a geçer. Ne yesem? ve Sohbet doğrudan Flash-Lite ile cevaplanır, Flash hakkın kalori hesabına kalır. Hepsi doluysa mesajın kayıtlı kalır, kota yenilenince yeniden gönderebilirsin.</p>
       <button class="btn" id="gemOff" style="margin-top:12px">Anahtarı kaldır (tüm cihazlardan)</button>` : `
       <h2>Gemini API anahtarı (ücretsiz)</h2>
       <p class="muted small">Ne yesem?, Sohbet, gün sonu hesabı ve Gemini ile değiştir bununla çalışır.</p>
