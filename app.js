@@ -531,9 +531,9 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
     box.innerHTML = token() ? `
       <h2>GitHub bağlantısı</h2>
       <p class="small"><span class="good">● Bağlı.</span> Kaydet'e basınca program GitHub'daki <code>${PROGRAM_FILE}</code> dosyasına yazılır; telefonun önbelleği silinse de kaybolmaz.</p>
-      <button class="btn" id="ghOff">Bu cihazda bağlantıyı kaldır</button>` : `
+      <button class="btn" id="ghOff">Bağlantıyı kaldır (tüm cihazlardan)</button>` : `
       <h2>GitHub bağlantısı</h2>
-      <p class="small">Programın GitHub'a kaydedilmesi için <b>bir kere</b> anahtar gir. Anahtarı bir yere not et: önbelleği silersen sadece anahtar gider (program GitHub'da kalır), tekrar girmen yeter.</p>
+      <p class="small">Programın GitHub'a kaydedilmesi için <b>bir kere</b> anahtar gir. Anahtar senin sunucunda saklanır: bir kere girmen yeter, telefonda ve bilgisayarda çalışır.</p>
       <ol class="rules small">
         <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Buraya tıkla</a>, GitHub'a giriş yap.</li>
         <li><b>Token name</b>: "Antrenman". <b>Expiration</b>: "No expiration" (ya da en uzun süre).</li>
@@ -768,6 +768,7 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
     modes: { get: () => modes, set: (v) => { modes = asObj(v); localStorage.setItem(MODE_KEY, JSON.stringify(modes)); }, has: () => Object.keys(modes).length > 0 },
     active: { get: () => active, set: (v) => { active = asObj(v); localStorage.setItem(ACTIVE_KEY, JSON.stringify(active)); }, has: () => Object.keys(active).length > 0 },
     model: { get: () => localStorage.getItem(GEM_MODEL_KEY) || "", set: (v) => (v ? localStorage.setItem(GEM_MODEL_KEY, v) : localStorage.removeItem(GEM_MODEL_KEY)), has: () => !!localStorage.getItem(GEM_MODEL_KEY) },
+    ghToken: { get: () => localStorage.getItem(TOKEN_KEY) || "", set: (v) => (v ? localStorage.setItem(TOKEN_KEY, v) : localStorage.removeItem(TOKEN_KEY)), has: () => !!localStorage.getItem(TOKEN_KEY) },
     gemKey: { get: () => localStorage.getItem(GEM_KEY) || "", set: (v) => (v ? localStorage.setItem(GEM_KEY, v) : localStorage.removeItem(GEM_KEY)), has: () => !!localStorage.getItem(GEM_KEY) },
   };
   function shareSetting(k) {
@@ -1641,7 +1642,7 @@ ${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
       <div class="card" id="gemCard">${gemCardHTML()}</div>
       <div class="card" id="gemSetupCard">${gemSetupHTML()}</div>
       <div class="card" id="ghCard"></div>
-      <p class="muted small credit">Profil, kayıtlar, sohbetler, Gemini anahtarı, off günü ve seçimlerin sunucuda saklanır; telefonda ve bilgisayarda aynıdır. GitHub anahtarı sadece bu cihazda durur.</p>
+      <p class="muted small credit">Profil, kayıtlar, sohbetler, Gemini ve GitHub anahtarları, off günü ve seçimlerin sunucuda saklanır; telefonda ve bilgisayarda aynıdır.</p>
       ${$("#rulesTpl").innerHTML}`;
     renderGh();
     fillModels();
@@ -1658,6 +1659,7 @@ ${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
       t.disabled = true; t.textContent = "Kontrol…";
       gh(`https://api.github.com/repos/${REPO}`).then((r) => r.json()).then((j) => {
         if (!j.permissions?.push) throw new Error("Anahtarın bu depoya yazma izni yok (Contents: Read and write seçili mi?)");
+        shareSetting("ghToken");
         renderGh();
         msg("✓ GitHub'a bağlandı. Düzenle'de Kaydet'e basınca program GitHub'a yazılır.", "good");
       }).catch((e) => {
@@ -1670,6 +1672,7 @@ ${text || "(Bugün bu sohbette konuştuklarımıza göre hesapla.)"}`;
     if (t.id === "ghOff") {
       if (!t.dataset.confirm) { t.dataset.confirm = "1"; t.textContent = "Emin misin? Tekrar bas (program silinmez)"; return; }
       localStorage.removeItem(TOKEN_KEY);
+      shareSetting("ghToken");
       renderGh();
       return;
     }

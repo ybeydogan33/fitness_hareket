@@ -108,7 +108,7 @@ switch ($a) {
   case 'setting':
     // Cihazlar arası ayarlar: { k, v, u } — daha yeni olan kazanır
     $k = $in['k'] ?? '';
-    if (!in_array($k, ['log', 'modes', 'active', 'model', 'gemKey'], true) || !isset($in['u'])) out(['e' => 'setting'], 400);
+    if (!in_array($k, ['log', 'modes', 'active', 'model', 'gemKey', 'ghToken'], true) || !isset($in['u'])) out(['e' => 'setting'], 400);
     $s = rj("$base/settings.json", []);
     if (!isset($s[$k]) || $in['u'] >= ($s[$k]['u'] ?? 0)) {
       $s[$k] = ['v' => $in['v'] ?? null, 'u' => $in['u']];
