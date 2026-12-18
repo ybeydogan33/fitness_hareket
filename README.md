@@ -1,11 +1,17 @@
 # Antrenman Takip
 
-Göğüs / sırt / omuz programı için mobil uyumlu antrenman rehberi.
+Göğüs / sırt / omuz programı için mobil uyumlu antrenman rehberi ve gün sonu kalori hesabı.
 
-- Günün hareketleri sırayla alt alta: hareketli görsel, kısa açıklama, set × tekrar, YouTube video araması
+- Günün hareketleri sırayla alt alta: hareketli görsel, kısa açıklama, çalışan bölge / nerede yanmalı, set × tekrar, YouTube video araması
+- Kalori sekmesi: gün sonunda adım, spor ve yemekler yazılır; Gemini (kullanıcının kendi ücretsiz anahtarıyla) yemek ve spor kalorilerini tahmin eder, açık BMR (Mifflin-St Jeor) × 1.2 + ek yakım − alınan olarak hesaplanır; günler tarihiyle saklanır (grafik, haftalık/aylık toplam, CSV yedek)
+- Ne yesem?: yazı ya da ekran görüntüsüyle seçenekler verilir, Gemini günün kalan bütçesine göre en iyisini ve porsiyonunu (tabak/kase) söyler
 - Off günü haftalık seçilir, diğer 6 gün sırayla kayar (Göğüs → Sırt → Omuz → Göğüs → Sırt → Omuz)
 - Off günü seçimi telefonun tarayıcısında saklanır, sunucu gerekmez
 
 Program depodaki `program.json` dosyasında durur; sitedeki **Düzenle** sekmesinden şablona göre değiştirilip GitHub'a kaydedilir (bir kerelik, sadece bu depoya `Contents: Read and write` izinli bir GitHub anahtarı gerekir). `data.js`teki metin yedek/varsayılan programdır. Görseller İngilizce ada göre `exercise-index.js`teki listeden eşleştirilir; `img/` içinde olmayanlar free-exercise-db GitHub deposundan yüklenir.
 
 Hareket görselleri: [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (Unlicense).
+
+## Yayın
+
+`main`e her push, GitHub Actions ile siteyi SiteGround'a yükler: https://yavuz.beydogan.com/antrenman/ (`.github/workflows/deploy.yml`, SSH + rsync). Klasöre özel ayarlar `server/antrenman.htaccess`te; sunucuda bu dosya yoksa ilk yüklemede kopyalanır, varsa (şifre kilidi eklenmiş olabilir) dokunulmaz.

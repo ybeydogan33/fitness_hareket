@@ -7,11 +7,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Antrenman Takip</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body data-view="plan">
   <nav class="tabbar" aria-label="Menü">
     <button data-view="plan" data-icon="calendar" class="active"><span>Program</span></button>
+    <button data-view="cal" data-icon="flame"><span>Kalori</span></button>
     <button data-view="edit" data-icon="pencil"><span>Düzenle</span></button>
     <button data-view="rules" data-icon="info"><span>Bilgi</span></button>
   </nav>
@@ -30,6 +31,7 @@
 
   <main>
     <section id="view-plan"></section>
+    <section id="view-cal" hidden></section>
     <section id="view-edit" hidden></section>
     <section id="view-rules" hidden>
       <div class="card">
@@ -43,21 +45,23 @@
         <h2>Nasıl kullanılır?</h2>
         <ul class="rules">
           <li>Bugünün günü otomatik açılır; hareketler yapılış sırasıyla alt alta listelenir.</li>
+          <li>Her hareketin altında <b>çalışan bölge</b> ve <b>nerede yanma hissetmen gerektiği</b> yazar. Başka yerde hissediyorsan altındaki ipucuna bak, gerekirse ağırlığı azalt.</li>
+          <li><b>Kalori</b> sekmesinde gün sonunda adımını, sporunu ve yediklerini yaz; Gemini yaklaşık kalori açığını hesaplar. Her gün tarihiyle kaydedilir; grafikte hangi gün kaç açıkla bittiğini görürsün. Kayıtlar bu telefonda saklanır, arada "Kayıtları yedekle" ile dosya indir.</li>
+          <li><b>Ne yesem?</b> kısmına seçenekleri yaz ya da menü/raf ekran görüntüsü ekle: en iyisini ve kaç tabak, kaç kase yemen gerektiğini söyler.</li>
           <li>Görsele dokununca animasyon durur/başlar. "Video" YouTube'da hareketin anlatımını arar.</li>
           <li>Off gününü değiştirmek için günlerin altındaki <b>Değiştir</b>'e bas. Seçim o hafta için geçerli, sonraki haftalar da sen değiştirene kadar aynı kalır. Diğer günler sırayla kayar.</li>
+          <li><b>Düzenle</b> sekmesinde ne değişsin, normal yazarak Gemini'ye söyleyebilirsin ("Salı dips yerine başka hareket koy" gibi). Önizlemeyi kontrol edip Kaydet'e bas.</li>
           <li>Program değişince <b>Düzenle</b> sekmesinden yeni programı şablona göre yapıştır ve kaydet. Program GitHub'daki <code>program.json</code> dosyasında saklanır.</li>
         </ul>
       </div>
       <p class="muted small credit">Hareket görselleri: <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">free-exercise-db</a> (Unlicense). Görsel ile senin planındaki varyasyon küçük farklar gösterebilir; açıklamayı esas al.</p>
     </section>
   </main>
-
-  </main>
   <div id="sheet" class="sheet" hidden></div>
   <div id="lightbox" class="lightbox" hidden></div>
 
-  <script src="data.js"></script>
-  <script src="exercise-index.js"></script>
-  <script src="app.js"></script>
+  <script src="data.js?v=4"></script>
+  <script src="exercise-index.js?v=4"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

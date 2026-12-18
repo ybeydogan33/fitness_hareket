@@ -1,0 +1,18 @@
+# /antrenman klasörüne özel ayarlar (ana sitenin .htaccess'i değişmez).
+# Bu dosya sunucuda yoksa ilk yüklemede kopyalanır; varsa DOKUNULMAZ
+# (SiteGround "Protected URLs" şifre kilidini bu dosyaya ekler).
+
+# Ana sitenin CSP'si Gemini ve GitHub bağlantılarını engelliyor: bu klasör için geniş hali
+<IfModule mod_headers.c>
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://raw.githubusercontent.com; connect-src 'self' https://api.github.com https://generativelanguage.googleapis.com; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
+  # Kod dosyaları her açılışta kontrol edilsin: güncelleme hemen gelsin
+  <FilesMatch "\.(html|js|css|json)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
+<IfModule mod_expires.c>
+  ExpiresByType application/javascript "access plus 0 seconds"
+  ExpiresByType text/javascript "access plus 0 seconds"
+  ExpiresByType text/css "access plus 0 seconds"
+  ExpiresByType application/json "access plus 0 seconds"
+</IfModule>

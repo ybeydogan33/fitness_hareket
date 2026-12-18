@@ -19,9 +19,9 @@ Z-Bar veya Kabloda Ön Kol | Cable Curl / EZ-Bar Curl | 3x12–15 | Kablo tutama
 # Salı, Cumartesi: Sırt ve Arka Kol
 Üstten Geniş Çekiş | Lat Pulldown | 4x10–12 | Makinedeki uzun barı üst göğsüne doğru çek.
 Oturarak Karına Çekiş | Seated Cable Row | 3x10–12 | Oturarak tutamacı karnına doğru çek.
-Tek Kol Dambıl Çekiş veya Sırt Makinesi | One-Arm Dumbbell Row / Chest Supported Row | 3x10–12 | Bir elinle sehpadan destek alıp diğer elinle dambılı kalçana çek. Ya da göğsünü sırt makinesine dayayıp kendine çek.
+Dar Tutuş Önden Çekiş | Close-Grip Lat Pulldown | 3x10–12 | Aynı çekiş makinesinde dar (V) tutamakla tutamacı göğsüne çek, dirsekleri aşağı-geriye indir.
 Kabloda Arka Kol İtiş | Cable Tricep Pushdown | 3x12–15 | Dirsekleri sabit tutup düz barı aşağı bastır.
-Baş Üstü Kablo Arka Kol | Overhead Cable Extension | 3x12–15 | Halatı başının arkasından öne doğru uzat.
+Makinede Arka Kol (Dips Makinesi) | Dip Machine | 3x12–15 | Oturup tutamaçları kollarını tam düzeltene kadar aşağı it, yavaşça geri gel.
 Halat Arka Kol İtiş | Rope Pushdown | 3x12–15 | Halatı aşağı bastır, en altta uçları iki yana aç.
 
 # Çarşamba, Pazar: Omuz ve Karın (Diz Dostu)
@@ -29,8 +29,8 @@ Oturarak Omuz İtiş | Dumbbell / Machine Shoulder Press | 4x10–12 | Dik sehpa
 Omuz Yana Açış | Dumbbell / Cable Lateral Raise | 4x12–15 | Dambılları ya da kabloyu yanlara omuz hizasına kaldır.
 Arka Omuz Açış | Reverse Pec Deck / Face Pull | 3x12–15 | Kelebek makinesine ters oturup kolları geriye aç. Ya da kablo halatını göz hizana doğru çek.
 Dambıl Omuz Silkme | Dumbbell Shrugs | 3x12–15 | Dambıllar yanında, kolları bükmeden omuzlarını kulaklarına doğru kaldır.
-Ayakta Kabloda Gövde Çevirme | Cable Woodchopper | 3x15 (her yön) | Kabloyu çapraz şekilde, gövdeni döndürerek çek. Kalçanı sabit tut.
-Asılarak Diz Çekme veya Ayakta Yan Eğilme | Hanging Knee Raise / Side Bend | 3x15 | Bardan asılıp dizlerini göğsüne doğru çek (görselde bacaklar düz, sen dizlerini bük). Alternatif: ayakta elinde dambılla yana eğil.
+Makinede Karın Bükme | Ab Crunch Machine | 3x15 | Karın makinesine otur, tutamaçları tutup gövdeni öne doğru kıvır. Kollarınla değil karnınla çek.
+Plank | Plank | 3x30–45 sn | Dirsekler omuz altında, vücut düz bir çizgi; kalçanı düşürme, karnını sık. Zorlanırsan dizlerini yere koy.
 `;
 
 // Elle seçilmiş görseller (İngilizce ad → img klasörü). Burada olmayanlar otomatik eşleştirilir.
@@ -47,8 +47,7 @@ const IMG_MAP = {
   "ez-bar curl": "EZ-Bar_Curl",
   "lat pulldown": "Wide-Grip_Lat_Pulldown",
   "seated cable row": "Seated_Cable_Rows",
-  "one-arm dumbbell row / chest supported row": "One-Arm_Dumbbell_Row",
-  "one-arm dumbbell row": "One-Arm_Dumbbell_Row",
+    "one-arm dumbbell row": "One-Arm_Dumbbell_Row",
   "chest supported row": "Lying_T-Bar_Row",
   "cable tricep pushdown": "Triceps_Pushdown",
   "overhead cable extension": "Cable_Rope_Overhead_Triceps_Extension",
@@ -65,13 +64,15 @@ const IMG_MAP = {
   "face pull": "Face_Pull",
   "dumbbell shrugs": "Dumbbell_Shrug",
   "cable woodchopper": "Standing_Cable_Wood_Chop",
+  "close-grip lat pulldown": "Close-Grip_Front_Lat_Pulldown",
+  "dip machine": "Dip_Machine",
+  "ab crunch machine": "Ab_Crunch_Machine",
   "hanging knee raise / side bend": "Hanging_Leg_Raise",
   "hanging knee raise": "Hanging_Leg_Raise",
   "side bend": "Dumbbell_Side_Bend",
   "flat dumbbell press": "Dumbbell_Bench_Press",
   "incline chest press": "Leverage_Incline_Chest_Press",
   "overhead cable tricep extension": "Cable_Rope_Overhead_Triceps_Extension",
-  "close-grip lat pulldown": "Close-Grip_Front_Lat_Pulldown",
   "straight-arm pulldown": "Straight-Arm_Pulldown",
   "incline dumbbell curl": "Incline_Dumbbell_Curl",
   "dumbbell romanian deadlift": "Romanian_Deadlift",
@@ -94,3 +95,34 @@ const PROGRAM_FILE = "program.json";
 
 const DAY_NAMES = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"];
 const DAY_SHORT = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
+
+// ============================================================
+//  HEDEF BÖLGE: hareket hangi kası çalıştırır, nerede yanma hissetmelisin.
+//  Anahtar: İngilizce ad (küçük harf). "a / b" yazılan hareketlerde parçalara da bakılır.
+//  m: çalışan bölge · f: nerede hissetmelisin · w: başka yerde hissedersen
+// ============================================================
+const TARGETS = {
+  "incline dumbbell press": { m: "Üst göğüs · ön omuz · arka kol", f: "Göğsün üst kısmında, köprücük kemiğinin hemen altında.", w: "Daha çok omzunda hissedersen sehpanın eğimini azalt, dirsekleri biraz içeri al." },
+  "chest press machine": { m: "Göğüs (orta) · arka kol", f: "Göğsün ortasında, iterken göğüs kaslarının sıkıştığını hissetmelisin.", w: "Omuzlar öne kalkıyorsa sırtını iyice yasla, kürek kemiklerini geride tut." },
+  "pec deck fly": { m: "Göğüs (iç ve orta)", f: "Göğsün ortasında, kolları birleştirirken iki göğüs arasının sıkışması.", w: "Omzun önü yanıyorsa kolları daha az geriye aç." },
+  "cable crossover": { m: "Göğüs (iç ve alt)", f: "Göğsün ortası ve alt kısmı, eller birleşince.", w: "Kollarınla değil göğsünle çek; dirsekleri hafif bükük sabit tut." },
+  "dumbbell bicep curl": { m: "Ön kol (pazı / biceps)", f: "Kolunun önünde, dirsekle omuz arasındaki kasta.", w: "Bel ya da omuz çalışıyorsa ağırlığı azalt, gövdeni sallama." },
+  "hammer curl": { m: "Ön kol (pazının dışı) · önkol", f: "Kolun ön-dış kısmında ve dirseğin altındaki önkolda.", w: "Bilek ağrırsa ağırlığı azalt." },
+  "cable curl": { m: "Ön kol (pazı / biceps)", f: "Pazının tamamında, en üstte sıkıştır.", w: "Dirsekler öne kayarsa omuz devreye girer; dirsekleri gövdene yapıştır." },
+  "ez-bar curl": { m: "Ön kol (pazı / biceps)", f: "Pazının tamamında.", w: "Belinden destek alma, dik dur." },
+  "lat pulldown": { m: "Sırtın yanları (kanatlar) · ön kol", f: "Koltuk altından beline doğru inen kaslarda, sırtının yanlarında.", w: "Sadece kollar yanıyorsa barı ellerinle değil dirseklerinle aşağı çektiğini düşün." },
+  "seated cable row": { m: "Sırtın ortası · kanatlar · arka omuz", f: "İki kürek kemiğinin arasında, sırtın ortasında; çekince kürek kemiklerini birbirine yaklaştır.", w: "Belin yanıyorsa geriye yatma, gövdeni dik ve sabit tut." },
+  "close-grip lat pulldown": { m: "Sırtın yanları (alt kanatlar) · sırt ortası", f: "Sırtının yanlarında, belin biraz üstünde; dirsekler aşağı inince.", w: "Ön kol çok yanıyorsa tutuşu gevşet, dirseklerinle çek." },
+  "cable tricep pushdown": { m: "Arka kol (triceps)", f: "Kolunun arkasında, dirsekle omuz arası; en altta kol tam düzken.", w: "Omuz yanıyorsa dirsekler kımıldıyordur; dirsekleri yanlara sabitle." },
+  "dip machine": { m: "Arka kol (triceps) · alt göğüs", f: "Kolunun arkasında; kollar tam düzleşirken.", w: "Omzun önü ağrırsa daha az aşağı in, hareketi kısalt." },
+  "rope pushdown": { m: "Arka kol (triceps, dış kısım)", f: "Kolunun arkası ve dış yanı; en altta halatı açınca.", w: "Bilek yanıyorsa ağırlığı azalt, bilekleri düz tut." },
+  "dumbbell shoulder press": { m: "Omuz (ön ve yan) · arka kol", f: "Omuzların üstünde ve önünde.", w: "Belin kavisleniyorsa sırtını sehpaya yasla, ağırlığı azalt." },
+  "machine shoulder press": { m: "Omuz (ön ve yan) · arka kol", f: "Omuzların üstünde ve önünde.", w: "Boyun yanıyorsa omuzlarını kulaklardan uzak tut." },
+  "dumbbell lateral raise": { m: "Omuz (yan) — omza genişlik veren kas", f: "Omzun dış yanında, kolun en üst kısmında.", w: "Boyun/trapez yanıyorsa ağırlığı azalt, omuzlarını kaldırma; kolları omuz hizasından yukarı çıkarma." },
+  "cable lateral raise": { m: "Omuz (yan)", f: "Omzun dış yanında.", w: "Boyun yanıyorsa omuzunu aşağıda tut." },
+  "reverse pec deck": { m: "Arka omuz · sırtın üstü", f: "Omzun arkasında ve kürek kemiklerinin üstünde.", w: "Sırtın ortası çok çalışıyorsa kürek kemiklerini fazla sıkıştırma, kollarla geriye aç." },
+  "face pull": { m: "Arka omuz · sırtın üstü", f: "Omuzların arkasında.", w: "Kollar yanıyorsa ağırlığı azalt, dirsekleri yukarıda tut." },
+  "dumbbell shrugs": { m: "Trapez (boyun ile omuz arası)", f: "Boynunla omzun arasındaki kasta, en üstte 1 sn bekle.", w: "Omuzlarını döndürme, sadece yukarı-aşağı." },
+  "ab crunch machine": { m: "Karın (ön, özellikle üst kısım)", f: "Karnının ön tarafında, göğsün altından göbeğe kadar.", w: "Kollar ya da boyun yanıyorsa ağırlığı azalt; kendini kollarınla değil karnını büzerek çek." },
+  "plank": { m: "Karın · bel · tüm gövde", f: "Karnın tamamında, titreme normal.", w: "Bel ağrırsa kalçan düşmüştür: kalçanı biraz kaldır, karnını sık; gerekirse dizleri yere koy." },
+};

@@ -1,0 +1,45 @@
+# main'e her push'ta siteyi SiteGround'a yükler: yavuz.beydogan.com/antrenman
+name: SiteGround'a yükle
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-siteground
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: SSH anahtarını hazırla
+        env:
+          SSH_KEY: ${{ secrets.SG_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SG_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_deploy ~/.ssh/known_hosts
+
+      - name: Dosyaları yükle
+        env:
+          SG_HOST: ${{ secrets.SG_HOST }}
+          SG_USER: ${{ secrets.SG_USER }}
+          SG_PORT: ${{ secrets.SG_PORT }}
+          DEST: www/yavuz.beydogan.com/public_html/antrenman
+        run: |
+          SSH="ssh -i $HOME/.ssh/id_deploy -o IdentitiesOnly=yes -o BatchMode=yes -p $SG_PORT"
+          # Klasörü oluştur; .htaccess yoksa koy (varsa şifre kilidi içerebilir, dokunma)
+          $SSH "$SG_USER@$SG_HOST" "mkdir -p $DEST && { test -f $DEST/.htaccess || cat > $DEST/.htaccess; }" < server/antrenman.htaccess
+          # Site dosyalarını eşitle. .htaccess / .htpasswd hariç tutulur, silinmez.
+          rsync -rlz --delete --chmod=D755,F644 -e "$SSH" \
+            --exclude '.git/' --exclude '.github/' --exclude 'server/' \
+            --exclude 'README.md' --exclude '.nojekyll' --exclude '.DS_Store' \
+            --exclude '.htaccess' --exclude '.htpasswd' \
+            ./ "$SG_USER@$SG_HOST:$DEST/"
+          echo "Yüklendi: https://yavuz.beydogan.com/antrenman/"
