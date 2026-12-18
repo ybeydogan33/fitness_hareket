@@ -5,22 +5,31 @@ header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex');
 
 $err = '';
-if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['user'])) {
-  if (!auth_has_creds()) $err = 'Giriş henüz kurulmadı.';
+$isPost = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
+if ($isPost && isset($_POST['setup'])) {
+  // Hesap kurulumu (hesap yokken, kurulum koduyla)
+  if (($_POST['pass'] ?? '') !== ($_POST['pass2'] ?? '')) $err = 'Şifreler aynı değil.';
+  else {
+    $err = auth_setup($_POST['code'] ?? '', $_POST['user'] ?? '', $_POST['pass'] ?? '');
+    if ($err === '') $err = auth_login($_POST['user'], $_POST['pass'], !empty($_POST['remember']));
+    if ($err === '') { header('Location: ' . auth_cookie_path(), true, 303); exit; }
+  }
+} elseif ($isPost && isset($_POST['user'])) {
+  if (!auth_has_creds()) $err = 'Önce hesap kurulmalı.';
   else {
     $err = auth_login($_POST['user'], $_POST['pass'] ?? '', !empty($_POST['remember']));
     if ($err === '') { header('Location: ' . auth_cookie_path(), true, 303); exit; }
   }
 }
 
-// Giriş henüz kurulmadıysa (geçiş dönemi: SiteGround kilidi koruyor) uygulamayı aç
-if (!auth_has_creds() || auth_ok()) {
+if (auth_has_creds() && auth_ok()) {
   header('Content-Type: text/html; charset=utf-8');
   readfile(__DIR__ . '/app.html');
   exit;
 }
 
 $setup = auth_has_creds();
+if (!$setup) auth_setup_code(); // kod dosyası yoksa oluştur
 $h = function ($s) { return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'); };
 ?><!doctype html>
 <html lang="tr">
@@ -63,8 +72,28 @@ $h = function ($s) { return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'); 
     <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5h11M6.5 17.5h11M4 9v6M20 9v6M2 11v2M22 11v2"/></svg></div>
     <h1>Antrenman Takip</h1>
     <?php if (!$setup): ?>
-      <p class="sub">Giriş henüz kurulmadı.</p>
-      <p class="note">Site sahibi önce uygulamanın içinden (Ayarlar → Site girişi) kullanıcı adı ve şifre belirlemeli.</p>
+      <p class="sub">Hesap kur</p>
+      <form method="post" autocomplete="on">
+        <?php if ($err): ?><div class="err"><?= $h($err) ?></div><?php endif; ?>
+        <p class="note">Kurulum kodu sunucuda: SiteGround → Site Tools → <b>File Manager</b> → <b>antrenman-data</b> klasörü → <b>setup-code.txt</b>.</p>
+        <input type="hidden" name="setup" value="1">
+        <label>Kurulum kodu
+          <input type="text" name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" required>
+        </label>
+        <label>Kullanıcı adı
+          <input type="text" name="user" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required value="<?= $h($_POST['user'] ?? '') ?>">
+        </label>
+        <label>Şifre <small style="font-weight:400">(en az 8 karakter)</small>
+          <span class="pw"><input type="password" name="pass" id="pass" autocomplete="new-password" required>
+          <button type="button" id="showPass">Göster</button></span>
+        </label>
+        <label>Şifre (tekrar)
+          <input type="password" name="pass2" autocomplete="new-password" required>
+        </label>
+        <label class="remember"><input type="checkbox" name="remember" value="1" checked>
+          <span>Beni hatırla<small>Bu cihazda 1 yıl boyunca tekrar sormaz</small></span></label>
+        <button class="go" type="submit">Hesabı kur ve gir</button>
+      </form>
     <?php else: ?>
       <p class="sub">Devam etmek için giriş yap.</p>
       <form method="post" autocomplete="on">

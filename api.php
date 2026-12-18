@@ -21,8 +21,7 @@ $a = $_GET['a'] ?? '';
 $method = $_SERVER['REQUEST_METHOD'];
 
 // Giriş yapılmadıysa hiçbir kayda erişilemez
-// (Giriş kurulana kadar site SiteGround kilidiyle korunur; kurulunca bu kontrol devreye girer.)
-if (auth_has_creds() && !auth_ok()) out(['e' => 'login'], 401);
+if (!auth_ok()) out(['e' => 'login'], 401); // hesap yoksa da kapalı (önce kurulum)
 
 if ($method === 'GET' && $a === 'auth') {
   out(['ok' => 1, 'hasLogin' => auth_has_creds(), 'user' => auth_has_creds() ? auth_creds()['user'] : '', 'viaCookie' => auth_token_valid()]);

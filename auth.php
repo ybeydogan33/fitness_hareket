@@ -92,3 +92,40 @@ function auth_set($user, $pass) {
   auth_wj("$base/auth.json", ['user' => $user, 'hash' => password_hash((string) $pass, PASSWORD_DEFAULT), 'set' => time()]);
   return '';
 }
+
+// ---------- Kurulum kodu ----------
+// Giriş hesabı yokken hesap açmak için gerekir. Sunucu rastgele üretir ve web'den erişilemeyen
+// veri klasörüne yazar (antrenman-data/setup-code.txt): sadece SiteGround'a girebilen okuyabilir.
+function auth_setup_file() { global $base; return "$base/setup-code.txt"; }
+function auth_setup_code() {
+  $f = auth_setup_file();
+  if (!is_file($f)) {
+    $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    $code = '';
+    for ($i = 0; $i < 10; $i++) $code .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+    file_put_contents($f, $code . "\n");
+    @chmod($f, 0600);
+  }
+  return trim((string) file_get_contents($f));
+}
+// Hesabı kurulum koduyla aç (hesap yokken). Başarılıysa kod dosyası silinir.
+function auth_setup($code, $user, $pass) {
+  global $base;
+  if (auth_has_creds()) return 'Hesap zaten kurulu.';
+  $ip = $_SERVER['REMOTE_ADDR'] ?? '?';
+  $fails = auth_rj("$base/fails.json", []);
+  $now = time();
+  $mine = array_values(array_filter($fails[$ip] ?? [], function ($t) use ($now) { return $t > $now - 900; }));
+  if (count($mine) >= 8) return 'Çok fazla hatalı deneme. 15 dakika sonra tekrar dene.';
+  $want = auth_setup_code();
+  $got = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) $code));
+  if (!hash_equals($want, $got)) {
+    $mine[] = $now; $fails[$ip] = $mine; auth_wj("$base/fails.json", $fails);
+    usleep(700000);
+    return 'Kurulum kodu yanlış.';
+  }
+  $e = auth_set($user, $pass);
+  if ($e !== '') return $e;
+  @unlink(auth_setup_file());
+  return '';
+}
