@@ -513,10 +513,10 @@ Sadece şu JSON'u döndür:
   }
   function aiCardHTML(txt = "") {
     return `<h2>${icon("sparkle")} Gemini ile değiştir</h2>
-      <textarea id="aiEdit" rows="3" placeholder="Örn: Salı günü dips makinesi yerine başka bir arka kol hareketi koy.&#10;Off günü Pazar olsun, Cuma göğüs yapayım.&#10;Omuz gününe 1 karın hareketi daha ekle, hepsi makinede olsun.">${esc(txt)}</textarea>
+      <textarea id="aiEdit" rows="3" placeholder="Ne değişsin? Örn: Salı dips yerine başka bir arka kol hareketi koy.">${esc(txt)}</textarea>
       <div class="btn-row ai-actions">
         <button class="btn primary" id="aiGo">${icon("sparkle")} Değiştir</button>
-        <button class="btn" id="aiUndo" ${aiUndo == null ? "hidden" : ""}>Geri al</button>
+        ${aiUndo != null ? `<button class="btn primary save-btn" id="aiSave">Kaydet</button><button class="btn" id="aiUndo">Geri al</button>` : ""}
       </div>
       <div id="aiMsg" class="small" style="margin-top:8px">${!localStorage.getItem("fitness-gemini-key") ? `<span class="muted">Bunun için <button class="linkbtn" data-goto="settings">Ayarlar</button>'dan Gemini anahtarını gir.</span>` : ""}</div>
       ${modelSelectHTML("edit")}
@@ -527,9 +527,9 @@ Sadece şu JSON'u döndür:
     if (!$("#progText")) {
       sec.innerHTML = `
         <div class="card" id="aiCard">${aiCardHTML()}</div>
-        <div class="card">
-          <h2>Program metni</h2>
-          <p class="muted small">Aşağıdaki metin senin programın. Değiştir ya da yenisini şablona göre yapıştır, <b>Önizle</b> ile kontrol et, <b>Kaydet</b>'e bas. Videolar İngilizce addan otomatik bulunur, görseller de otomatik eşleşir (önizlemede değiştirebilirsin).</p>
+        <div id="progPrev"></div>
+        <details class="card manual-edit">
+          <summary>Elle düzenle</summary>
           <details class="tmpl">
             <summary>Şablon nasıl yazılır?</summary>
 <pre>SABAH: 07.15 · 25–30 dk yürüyüş
@@ -559,9 +559,9 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
             <button class="btn" id="progReset">Varsayılana dön</button>
           </div>
           <div id="progMsg" class="small" style="margin-top:8px"></div>
-        </div>
-        <div id="progPrev"></div>`;
+        </details>`;
       $("#progText").value = stored.text;
+      renderPreview();
     }
   }
   function renderGh() {
@@ -610,7 +610,8 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
       }).join("")}</div>`;
     });
     const off = res.week.map((w, k) => (w ? null : DAY_NAMES[k])).filter(Boolean);
-    html = `<div class="card ok-card">✓ Program okundu. Off: <b>${esc(off.join(", ") || "yok")}</b>. Kaydet'e basınca geçerli olur.</div>` + html;
+    const dirty = $("#progText").value !== stored.text || JSON.stringify(draftImgs) !== JSON.stringify(stored.imgs || {});
+    html = (dirty ? `<div class="card ok-card">Kaydedilmemiş değişiklik var · Off: <b>${esc(off.join(", ") || "yok")}</b> · <button class="linkbtn" id="aiSave2">Kaydet</button></div>` : "") + html;
     box.innerHTML = html;
     return res;
   }
@@ -621,13 +622,13 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
       <div class="pick-grid">${results.length ? results.map((e) => `<button data-choose="${esc(e.id)}"><img src="${imgSrc(e.id, 0)}" alt="" loading="lazy"><span>${esc(e.name)}</span></button>`).join("") : `<span class="muted small">Sonuç yok</span>`}</div>
     </div>`;
   }
-  const msg = (t, cls = "") => { $("#progMsg").className = "small " + cls; $("#progMsg").textContent = t; };
+  const msg = (t, cls = "") => { for (const id of ["#progMsg", "#aiMsg"]) { const m = $(id); if (m) { m.className = "small " + cls; m.textContent = t; } } };
   $("#view-edit").addEventListener("click", async (ev) => {
     const t = ev.target;
     if (t.id === "aiGo") {
       const ask = $("#aiEdit").value.trim();
       const am = (s, c = "") => { $("#aiMsg").className = "small " + c; $("#aiMsg").textContent = s; };
-      if (!gemKey()) { am("Önce Kalori sekmesinin altından Gemini anahtarını gir.", "bad"); return; }
+      if (!gemKey()) { am("Önce Ayarlar'dan Gemini anahtarını gir.", "bad"); return; }
       if (ask.length < 5) { am("Ne değişsin, yaz.", "bad"); return; }
       t.disabled = true;
       am("Gemini programı güncelliyor…");
@@ -640,11 +641,11 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
         clearDraft("aiEdit");
         $("#progText").value = r.text.trim() + "\n";
         for (const [en, tg] of Object.entries(r.targets || {})) if (tg && tg.m && tg.f) draftTargets[lc(en.trim())] = { m: String(tg.m), f: String(tg.f), w: String(tg.w || "") };
-        if ($("#aiUndo")) $("#aiUndo").hidden = false;
+        $("#aiCard").innerHTML = aiCardHTML(ask); // Kaydet + Geri al görünsün
         pickFor = null;
         renderPreview();
-        am("✓ " + (r.summary || "Program güncellendi.") + " Aşağıdan kontrol et, beğendiysen Kaydet'e bas." + (lastNote ? " (" + lastNote + ")" : ""), "good");
-        $("#progPrev").scrollIntoView({ behavior: "smooth", block: "start" });
+        const am2 = $("#aiMsg"); am2.className = "small good";
+        am2.textContent = "✓ " + (r.summary || "Program güncellendi.") + " Aşağıda kontrol et, beğendiysen Kaydet'e bas." + (lastNote ? " (" + lastNote + ")" : "");
       } catch (e) {
         am("Değiştirilemedi: " + (e instanceof SyntaxError ? "Gemini'nin cevabı okunamadı, tekrar dene" : e.message), "bad");
       }
@@ -653,12 +654,22 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
     }
     if (t.id === "aiUndo") {
       if (aiUndo != null) { $("#progText").value = aiUndo; aiUndo = null; }
-      t.hidden = true;
+      const txt = $("#aiEdit")?.value || "";
+      $("#aiCard").innerHTML = aiCardHTML(txt);
       renderPreview();
       $("#aiMsg").textContent = "Geri alındı.";
       return;
     }
     if (t.id === "progPreview") { pickFor = null; renderPreview(); msg(""); return; }
+    if (t.id === "aiSave" || t.id === "aiSave2") {
+      aiUndo = null;
+      const txt = $("#aiEdit")?.value || "";
+      $("#progSave").click();
+      const m = $("#aiMsg")?.textContent, c = $("#aiMsg")?.className;
+      $("#aiCard").innerHTML = aiCardHTML(txt);
+      if (m) { $("#aiMsg").className = c; $("#aiMsg").textContent = m; }
+      return;
+    }
     if (t.id === "progSave") {
       const res = renderPreview();
       if (res.errors.length) { msg("Kaydedilmedi: önce hataları düzelt.", "bad"); return; }
@@ -934,12 +945,12 @@ Sadece şu JSON'u döndür:
     const box = $("#usageBox");
     if (!box) return;
     const day = usage[ptDay()] || {};
-    const models = [...new Set([...gemModels(), ...Object.keys(day)])];
+    const models = [...new Set([...selectableModels(), ...Object.keys(day).filter((k) => day[k].n || day[k].full)])];
     box.innerHTML = `<table class="usage-table">
       <tr><th>Model</th><th>Bugün</th><th>Günlük limit</th></tr>
-      ${models.map((m) => { const e = day[m] || { n: 0 }; return `<tr class="${e.full ? "full" : ""}"><td>${esc(shortModel(m))} <small class="muted">${esc(m)}</small></td><td>${e.n}</td><td>${e.full ? `<b class="bad">doldu</b>${e.limit ? ` <small class="muted">limit ${e.limit}</small>` : ""}` : e.limit ? `${e.limit} <small class="muted">(kalan ~${Math.max(0, e.limit - e.n)})</small>` : "<span class=\"muted\">henüz bilinmiyor</span>"}</td></tr>`; }).join("")}
+      ${models.map((m) => { const e = day[m] || { n: 0 }; return `<tr class="${e.full ? "full" : ""}"><td>${esc(shortModel(m))}${/latest/.test(m) ? " <small class=\"muted\">(takma ad, eski sayım)</small>" : ""} <small class="muted">${esc(m)}</small></td><td>${e.n}</td><td>${(() => { const lim = e.limit || knownLimit(m); return e.full ? `<b class="bad">doldu</b>${lim ? ` <small class="muted">limit ${lim}</small>` : ""}` : lim === 0 ? "<span class=\"muted\">ücretsiz katmanda yok</span>" : lim ? `${lim} <small class="muted">(kalan ~${Math.max(0, lim - e.n)})</small>` : "<span class=\"muted\">bilinmiyor</span>"; })()}</td></tr>`; }).join("")}
     </table>
-    <p class="muted small" style="margin:8px 0 0">Kota Türkiye saatiyle <b>${resetText()}</b>'de yenilenir. Limit sayısı, kota ilk dolduğunda Google'ın mesajından öğrenilir. Kesin rakamlar için <a href="https://aistudio.google.com/usage" target="_blank" rel="noopener">AI Studio → Kullanım</a>.</p>`;
+    <p class="muted small" style="margin:8px 0 0">Kota Türkiye saatiyle <b>${resetText()}</b>'de yenilenir. Limitler AI Studio'daki ücretsiz katman değerleri; Google değiştirirse ilk kota hatasında güncellenir. Sayım sadece bu sitenin isteklerini kapsar. Kesin rakamlar için <a href="https://aistudio.google.com/usage" target="_blank" rel="noopener">AI Studio → Kullanım</a>.</p>`;
   }
   // Google'ın kota hatasından: günlük mü dakikalık mı, limit kaç, kaç sn sonra
   function quotaInfo(j) {
@@ -1030,6 +1041,15 @@ Sadece şu JSON'u döndür:
     shareSetting("models");
   });
 
+  // Takma ad (…-latest) ile istenince Google cevapta gerçek modeli yazar (modelVersion): sayacı ona yaz
+  function resolveModel(requested, version) {
+    if (!/latest/.test(requested) || !version) return requested;
+    const v = String(version).replace(/^models\//, "");
+    const ids = readJSON(MODELS_CACHE)?.ids || [];
+    const hit = ids.filter((i) => v === i || v.startsWith(i + "-")).sort((a, b) => b.length - a.length)[0];
+    return hit || (/^gemini-[\w.-]+$/.test(v) ? v.replace(/-(\d{3}|preview.*|exp.*)$/, "") : requested);
+  }
+
   async function modelChain(liteFirst, task) {
     const ids = await modelIds();
     const pick = (re) => ids.filter((i) => re.test(i)).sort((a, b) => verOf(b) - verOf(a));
@@ -1075,8 +1095,9 @@ Sadece şu JSON'u döndür:
           if (r.status === 413) throw new Error("Görsel çok büyük");
           throw new Error(m || "Gemini hatası " + r.status);
         }
-        countUse(model);
-        lastModel = model;
+        const used = resolveModel(model, j.modelVersion);
+        countUse(used);
+        lastModel = used;
         if (full.length) lastNote = `${shortModel(full[0])} kotası doldu, ${shortModel(model)} ile cevaplandı.`;
         const out = (j.candidates?.[0]?.content?.parts || []).map((x) => x.text || "").join("");
         if (!json) { if (!out.trim()) throw new Error("Boş cevap geldi, tekrar dene"); return out; }
@@ -1341,7 +1362,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const b = kind === "food" && profileOk() ? budgetInfo(iso(today)) : null;
     return `<div class="card chat-card" id="chatCard-${kind}">
       <div class="chat-top">
-        <h2>${K.title}</h2>
+        ${kind === "genel" ? "<span></span>" : `<h2>${K.title}</h2>`}
         <div class="chat-top-btns">
           <button class="btn sm-ghost" data-chat-hist="${kind}">${icon("clock")} Geçmiş</button>
           <button class="btn sm-ghost" data-chat-new="${kind}">${icon("pencil")} Yeni sohbet</button>
@@ -1350,7 +1371,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       ${histOpen[kind] ? `<div class="thread-list">${histHTML(kind)}</div>` : ""}
       <div class="chat" id="chatBox-${kind}">${chatHTML(kind)}</div>
       <textarea id="chatText-${kind}" class="chat-input" rows="3" enterkeyhint="send" placeholder="${kind === "food"
-        ? (n ? "Devam et: peki pilavı hiç yemesem? / Şunu yedim, akşama ne kalır?" : "Örn: Akşam evde mercimek çorbası, karnıyarık, pilav, cacık var. Ne kadar yiyeyim?&#10;ya da: Burger King mi, dönerci mi, ızgara köfte mi?")
+        ? "Ne yemelisin? Örn: köfte mi lahmacun mu?"
         : "Örn: Bugün dizim ağrıyor, antrenman yapmalı mıyım?"}"></textarea>
       ${pend[kind].length ? `<div class="ask-imgs">${pend[kind].map((im, i) => `<div><img src="${im.url}" alt=""><button data-rm-img="${kind}:${i}" aria-label="Kaldır">${icon("x")}</button></div>`).join("")}</div>` : ""}
       <div class="edit-actions">
@@ -1531,6 +1552,8 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     </div>`;
   }
 
+  // Günlük kayıt: haftalık grafik (Pzt–Paz), oklarla haftalar arası
+  let histWeek = 0; // 0 = bu hafta, -1 = geçen hafta …
   function historyHTML() {
     const chatDays = [...new Set(Object.values(threads).flatMap((t) => t.msgs).filter((m) => m.r === "u").map(msgDay))];
     const keys = [...new Set([...Object.keys(cal), ...chatDays])].sort().reverse();
@@ -1539,47 +1562,50 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const sum = (ks) => ks.reduce((s, k) => s + cal[k].deficit, 0);
     const kg = (x) => (Math.abs(x) / 7700).toLocaleString("tr-TR", { maximumFractionDigits: 2 });
     const totLine = (label, ks) => {
-      if (!ks.length) return "";
       const t = sum(ks);
-      return `<div><span>${label} <small class="muted">(${ks.length} gün)</small></span><b class="${t >= 0 ? "good" : "bad"}">${t >= 0 ? "−" : "+"}${fmt(Math.abs(t))} kcal</b><small class="muted">≈ ${kg(t)} kg ${t >= 0 ? "yağ" : "fazla"}</small></div>`;
+      return `<div><span>${label} <small class="muted">(${ks.length} gün)</small></span>${ks.length ? `<b class="${t >= 0 ? "good" : "bad"}">${t >= 0 ? "−" : "+"}${fmt(Math.abs(t))} kcal</b><small class="muted">≈ ${kg(t)} kg ${t >= 0 ? "yağ" : "fazla"}</small>` : `<b class="muted">–</b>`}</div>`;
     };
-    const ago = (n) => shiftDay(iso(today), -n);
-    const monthKey = iso(today).slice(0, 7);
-    const days14 = Array.from({ length: 14 }, (_, i) => ago(13 - i));
-    const max = Math.max(500, ...days14.filter((k) => cal[k]).map((k) => Math.abs(cal[k].deficit)));
-    const bars = days14.map((k) => {
+    // Gösterilen haftanın günleri (Pazartesi başlar)
+    const t0 = new Date(today); t0.setDate(today.getDate() - ((today.getDay() + 6) % 7) + histWeek * 7);
+    const week = Array.from({ length: 7 }, (_, i) => shiftDay(iso(t0), i));
+    const fmtD = (k, o) => new Date(k + "T12:00:00").toLocaleDateString("tr-TR", o);
+    const range = `${fmtD(week[0], { day: "numeric", month: week[0].slice(5, 7) === week[6].slice(5, 7) ? undefined : "short" })} – ${fmtD(week[6], { day: "numeric", month: "long" })}`;
+    const weekKeys = week.filter((k) => cal[k]);
+    const max = Math.max(500, ...weekKeys.map((k) => Math.abs(cal[k].deficit)));
+    const bars = week.map((k, i) => {
       const r = cal[k];
-      const d = new Date(k + "T12:00:00");
-      const h = r ? Math.max(4, Math.round((Math.abs(r.deficit) / max) * 100)) : 0;
-      return `<button class="bar ${k === previewKey() ? "active" : ""}" data-cal-day="${k}" title="${esc(dayLabel(k))}${r ? ": " + (r.deficit >= 0 ? "−" : "+") + fmt(Math.abs(r.deficit)) + " kcal" : ""}">
+      const future = k > iso(today);
+      const h = r ? Math.max(5, Math.round((Math.abs(r.deficit) / max) * 100)) : 0;
+      return `<button class="bar ${k === previewKey() ? "active" : ""} ${k === iso(today) ? "today" : ""}" data-cal-day="${k}" ${future ? "disabled" : ""} aria-label="${esc(longDate(k))}${r ? ": " + (r.deficit >= 0 ? "açık " : "fazla ") + fmt(Math.abs(r.deficit)) + " kcal" : ""}">
+        <span class="bar-val ${r ? (r.deficit >= 0 ? "good" : "bad") : ""}">${r ? (r.deficit >= 0 ? "−" : "+") + fmt(Math.abs(r.deficit)) : ""}</span>
         <span class="bar-up">${r && r.deficit >= 0 ? `<i style="height:${h}%"></i>` : ""}</span>
         <span class="bar-down">${r && r.deficit < 0 ? `<i style="height:${Math.min(100, h * 3)}%"></i>` : ""}</span>
-        <small>${r ? "" : "·"}${d.getDate()}</small>
+        <small>${DAY_SHORT[i]}<b>${+k.slice(8)}</b></small>
       </button>`;
     }).join("");
-    let lastMonth = "";
-    const rows = keys.map((k) => {
+    const rows = [...week].reverse().filter((k) => keys.includes(k)).map((k) => {
       const r = cal[k];
       const n = msgsOn(k).length;
-      const mon = new Date(k + "T12:00:00").toLocaleDateString("tr-TR", { month: "long", year: "numeric" });
-      const head = mon !== lastMonth ? `<div class="cal-month">${esc(mon)}</div>` : "";
-      lastMonth = mon;
-      return `${head}<button class="cal-hist ${k === previewKey() ? "active" : ""}" data-cal-day="${k}">
+      return `<button class="cal-hist ${k === previewKey() ? "active" : ""}" data-cal-day="${k}">
         <span>${esc(longDate(k))}</span>
-        <span class="muted small">${r ? `${fmt(r.intake)} alınan · ${fmt(r.burn)} yakılan` : "gün sonu kaydı yok"}${n ? ` · ${n} sohbet mesajı` : ""}</span>
+        <span class="muted small">${r ? `${fmt(r.intake)} alınan · ${fmt(r.burn)} yakılan` : "kalori kaydı yok"}${n ? ` · ${n} sohbet mesajı` : ""}</span>
         ${r ? `<b class="${r.deficit >= 0 ? "good" : "bad"}">${r.deficit >= 0 ? "−" : "+"}${fmt(Math.abs(r.deficit))}<small>${r.deficit >= 0 ? "açık" : "fazla"}</small></b>` : `<b class="muted">–</b>`}
       </button>`;
     }).join("");
     return `<div class="card" id="histCard">
       <h2>Günlük kayıt</h2>
       <div class="cal-tot">
-        ${totLine("Son 7 gün", calKeys.filter((k) => k >= ago(6)))}
-        ${totLine("Bu ay", calKeys.filter((k) => k.startsWith(monthKey)))}
+        ${totLine(histWeek === 0 ? "Bu hafta" : "O hafta", weekKeys)}
+        ${totLine("Bu ay", calKeys.filter((k) => k.startsWith(iso(today).slice(0, 7))))}
         ${totLine("Toplam", calKeys)}
       </div>
-      <div class="chart" aria-label="Son 14 gün kalori açığı">${bars}</div>
-      <div class="chart-leg muted small"><span><i class="good-dot"></i> açık</span><span><i class="bad-dot"></i> fazla</span><span>· kayıt yok</span></div>
-      ${rows}
+      <div class="week-nav">
+        <button class="icon-btn" data-hist-week="-1" aria-label="Önceki hafta">${icon("left")}</button>
+        <span><b>${esc(range)}</b>${histWeek === 0 ? ` <small class="muted">bu hafta</small>` : ""}</span>
+        <button class="icon-btn" data-hist-week="1" aria-label="Sonraki hafta" ${histWeek >= 0 ? "disabled" : ""}>${icon("right")}</button>
+      </div>
+      <div class="chart weekly">${bars}</div>
+      ${rows || `<p class="muted small" style="margin:10px 0 0">Bu hafta kayıt yok.</p>`}
       <button class="btn block" id="calExport" style="margin-top:12px">Kayıtları yedekle (dosya indir)</button>
     </div>`;
   }
@@ -1642,7 +1668,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const entries = entriesOf(calDate);
     const r = cal[calDate];
     const isToday = calDate === iso(today);
-    return `<h2>${isToday ? "Bugünün" : esc(dayLabel(calDate)) + " günün"} kaydı</h2>
+    return `<h2>${isToday ? "Bugünkü kalori" : esc(dayLabel(calDate)) + " kalorisi"}</h2>
       ${(() => { const pend = pendingQ.filter((x) => x.k === calDate); return entries.length || pend.length ? `<div class="entries">${entries.map(entryHTML).join("")}${pend.map(pendingHTML).join("")}</div>` : `<p class="muted small chat-empty">${isToday ? "Bugün için henüz kayıt yok." : "Bu gün için kayıt yok."}</p>`; })()}
       ${r ? `<div class="day-total">
         <span>Alınan <b>${fmt(r.intake)}</b></span><span>Yakılan <b>${fmt(r.burn)}</b></span>
@@ -1803,6 +1829,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       return;
     }
     if (t.dataset.calDay) { showPreview(t.dataset.calDay); return; }
+    if (t.dataset.histWeek) { histWeek = Math.min(0, histWeek + +t.dataset.histWeek); $("#histCard").outerHTML = historyHTML(); return; }
     if (t.dataset.previewClose != null) { showPreview(calDate); return; }
     if (t.id === "goToday") { const y = window.scrollY; calDate = iso(today); previewDay = null; renderCal(); restoreDrafts(); window.scrollTo(0, y); return; }
   });
