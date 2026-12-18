@@ -2175,50 +2175,23 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     if (b) goView(b.dataset.view);
   });
 
-  // Sayfada sağa/sola kaydırınca yandaki sekmeye geç (menüdeki sırayla)
-  const ORDER = [...document.querySelectorAll(".tabbar button[data-view]")].map((b) => b.dataset.view);
+  // Kalori'deki haftalık grafiği sola/sağa kaydırınca haftalar arası geç
   let sw = null;
-  const scrollsX = (el) => {
-    for (; el && el !== document.body; el = el.parentElement) {
-      const ox = getComputedStyle(el).overflowX;
-      if ((ox === "auto" || ox === "scroll") && el.scrollWidth > el.clientWidth) return true;
-    }
-    return false;
-  };
   document.addEventListener("touchstart", (e) => {
     const t = e.touches[0];
-    sw = null;
-    if (e.touches.length !== 1 || !$("#sheet").hidden || !$("#lightbox").hidden) return;
-    if (t.clientX < 24 || t.clientX > window.innerWidth - 24) return; // tarayıcının kenar (geri) hareketi
-    if (e.target.closest("input, textarea, select, .tabbar, .days") || scrollsX(e.target)) return;
-    if (window.getSelection && String(window.getSelection())) return;
-    // Kalori'deki haftalık grafik: kaydırınca haftalar arası geçer, sekme değişmez
-    const hist = !!e.target.closest("#histCard .chart.weekly, #histCard .week-nav");
-    sw = { x: t.clientX, y: t.clientY, t: Date.now(), hist };
+    sw = e.touches.length === 1 && e.target.closest("#histCard .chart.weekly, #histCard .week-nav") ? { x: t.clientX, y: t.clientY } : null;
   }, { passive: true });
   document.addEventListener("touchend", (e) => {
     if (!sw) return;
     const t = e.changedTouches[0];
-    const dx = t.clientX - sw.x, dy = t.clientY - sw.y, dt = Date.now() - sw.t;
-    const hist = sw.hist;
+    const dx = t.clientX - sw.x, dy = t.clientY - sw.y;
     sw = null;
-    if (hist) {
-      if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-      const next = Math.min(0, histWeek + (dx < 0 ? 1 : -1));
-      if (next === histWeek) return;
-      histWeek = next;
-      $("#histCard").outerHTML = historyHTML();
-      $("#histCard .chart.weekly")?.classList.add(dx < 0 ? "swipe-next" : "swipe-prev");
-      return;
-    }
-    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 2 || dt > 700) return;
-    const i = ORDER.indexOf(view) + (dx < 0 ? 1 : -1);
-    if (i < 0 || i >= ORDER.length) return;
-    goView(ORDER[i]);
-    const m = $("main");
-    m.classList.remove("swipe-next", "swipe-prev");
-    void m.offsetWidth;
-    m.classList.add(dx < 0 ? "swipe-next" : "swipe-prev");
+    if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    const next = Math.min(0, histWeek + (dx < 0 ? 1 : -1));
+    if (next === histWeek) return;
+    histWeek = next;
+    $("#histCard").outerHTML = historyHTML();
+    $("#histCard .chart.weekly")?.classList.add(dx < 0 ? "swipe-next" : "swipe-prev");
   }, { passive: true });
 
   function renderAll() {

@@ -639,11 +639,9 @@ span.muted .linkbtn { display: inline; padding: 0; font-size: inherit; }
 .entry.editing .entry-body { grid-column: 2 / 4; }
 .edit-entry { min-height: 80px !important; }
 
-/* Sekmeler arası kaydırma geçişi */
+/* Hafta kaydırma geçişi */
 @keyframes swipe-in-left { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
 @keyframes swipe-in-right { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
-main.swipe-next { animation: swipe-in-left .2s ease-out; }
-main.swipe-prev { animation: swipe-in-right .2s ease-out; }
 .days.swipe-next { animation: swipe-in-left .2s ease-out; }
 .days.swipe-prev { animation: swipe-in-right .2s ease-out; }
 .chart.swipe-next { animation: swipe-in-left .2s ease-out; }
