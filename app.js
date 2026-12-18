@@ -513,7 +513,6 @@ Sadece şu JSON'u döndür:
   }
   function aiCardHTML(txt = "") {
     return `<h2>${icon("sparkle")} Gemini ile değiştir</h2>
-      <p class="muted small">Ne değişsin, normal konuşur gibi yaz. Gemini programı günceller, aşağıda önizlemesi çıkar; beğenirsen <b>Kaydet</b>'e bas.</p>
       <textarea id="aiEdit" rows="3" placeholder="Örn: Salı günü dips makinesi yerine başka bir arka kol hareketi koy.&#10;Off günü Pazar olsun, Cuma göğüs yapayım.&#10;Omuz gününe 1 karın hareketi daha ekle, hepsi makinede olsun.">${esc(txt)}</textarea>
       <div class="btn-row ai-actions">
         <button class="btn primary" id="aiGo">${icon("sparkle")} Değiştir</button>
@@ -1002,7 +1001,12 @@ Sadece şu JSON'u döndür:
     const cur = modelPref[task] && !/pro/.test(modelPref[task]) ? modelPref[task] : "";
     const list = selectableModels();
     if (cur && !list.includes(cur)) list.unshift(cur);
-    const auto = TASK_LITE[task] ? "Otomatik (önce Flash-Lite)" : "Otomatik (önce Flash)";
+    // Otomatikte şu an ilk denenecek model (bugün dolanlar atlanır)
+    const day = usage[ptDay()] || {};
+    const flashes = list.filter((i) => !/lite/.test(i)), lites = list.filter((i) => /lite/.test(i));
+    const order = TASK_LITE[task] ? [...lites, ...flashes] : [...flashes, ...lites];
+    const next = order.find((i) => !day[i]?.full) || order[0];
+    const auto = next ? `Otomatik → ${shortModel(next)} · ${quotaText(next)}` : "Otomatik";
     return `<label class="model-row"><span>Model</span>
       <select data-model-for="${task}">
         <option value="">${auto}</option>
@@ -1029,8 +1033,8 @@ Sadece şu JSON'u döndür:
   async function modelChain(liteFirst, task) {
     const ids = await modelIds();
     const pick = (re) => ids.filter((i) => re.test(i)).sort((a, b) => verOf(b) - verOf(a));
-    const flashes = ["gemini-flash-latest", ...pick(/^gemini-\d+(\.\d+)?-flash$/)];
-    const lites = ["gemini-flash-lite-latest", ...pick(/^gemini-\d+(\.\d+)?-flash-lite$/)];
+    const flashes = [...pick(/^gemini-\d+(\.\d+)?-flash$/), "gemini-flash-latest"];
+    const lites = [...pick(/^gemini-\d+(\.\d+)?-flash-lite$/), "gemini-flash-lite-latest"];
     const chosen = task && modelPref[task] && !/pro/.test(modelPref[task]) ? modelPref[task] : "";
     const chain = [...new Set([...(chosen ? [chosen] : []), ...(liteFirst ? [...lites, ...flashes] : [...flashes, ...lites]), ...GEM_MODELS])];
     const day = usage[ptDay()] || {};
@@ -1127,12 +1131,13 @@ Sadece şu JSON'u döndür:
   const msgsOn = (d, kind) => Object.values(threads).filter((t) => !kind || t.kind === kind)
     .flatMap((t) => t.msgs).filter((m) => m.r === "u" && msgDay(m) === d).sort((a, b) => a.ts - b.ts);
 
-  const SYS_FOOD = `Sen kilo vermeye çalışan, ağırlık antrenmanı yapan birine yemek seçiminde yardım eden bir beslenme asistanısın. Kullanıcıyla günlerce süren tek bir sohbet içindesin: her mesajın başında [tarih saat · öğün] yazar, önceki mesajları hatırla. Her gün yeni bir kalori bütçesi başlar. Kullanıcı Türkçe yazar; bazen menü, market rafı, yemek uygulaması ya da tabak ekran görüntüsü/fotoğrafı yollar.
+  const SYS_FOOD = `Sen kilo vermeye çalışan, ağırlık antrenmanı yapan birine yemek seçiminde yardım eden bir beslenme asistanısın. Kullanıcıyla günlerce süren tek bir sohbet içindesin: her mesajın başında [tarih saat] yazar, önceki mesajları hatırla. Hangi öğün olduğunu saatten anla. Her gün yeni bir kalori bütçesi başlar. Kullanıcı Türkçe yazar; bazen menü, market rafı, yemek uygulaması ya da tabak ekran görüntüsü/fotoğrafı yollar.
 Kurallar:
-- Görseldeki ya da yazılan seçenekleri tek tek değerlendir. Seçenek yoksa ve "ne yesem / ne kadar yesem" diye soruyorsa, Türkiye'de kolay bulunan, ev yemeği ağırlıklı 3-4 öneri sen üret.
+- Kullanıcı genelde doğrudan sorar: "bu mu bu mu?", "şunu yiyebilir miyim?". Görseldeki ya da yazılan HER seçeneği ayrı değerlendir: kalorisi, proteini, net kararı ve kısa sebebi. Seçenek yoksa Türkiye'de kolay bulunan 3-4 öneri sen üret.
+- answer: ilk cümlede net seçimi söyle ("X'i ye, Y'yi yeme."), sonra en fazla 1-2 cümle.
 - Her seçenek için NE KADAR yemesi gerektiğini somut ölç: "1 tabak (~250 g)", "yarım kase", "1 kepçe", "2 ince dilim ekmek", "1 avuç" gibi. Garnitür, ekmek, yoğurt, salata, içecek dahil öğünün tamamını yaz.
-- Kalori açığı hedefini ve O GÜNÜN kalan bütçesini gözet; aynı gün içinde "şunu yedim" dediklerini bütçeden düş. Proteini yüksek, doyurucu, yağı/şekeri makul olanı öne çıkar. Yasaklama yapma, gerekirse porsiyonu küçült.
-- Seçenekleri en iyiden kötüye sırala. verdict sadece şunlardan biri: "en iyi", "olur", "az ye", "kaçın".
+- Kalori açığı hedefini ve O GÜNÜN kalan bütçesini gözet; aynı gün içinde "şunu yedim" dediklerini bütçeden düş. Proteini yüksek, doyurucu, yağı/şekeri makul olanı öne çıkar. Bütçeyi aşacak ya da hedefe açıkça zarar verecek seçeneğe net "yeme" de ve nedenini kalorisiyle söyle; makulse porsiyonu küçülterek "az ye" de.
+- Seçenekleri en iyiden kötüye sırala. verdict sadece şunlardan biri: "en iyi", "olur", "az ye", "yeme".
 - Takip sorusunda (ör. "peki pilavı hiç yemesem?", "tatlı yiyebilir miyim?") seçenek listesi gerekmiyorsa options boş olabilir; answer'da net cevap ver (en fazla 5-6 cümle).
 - Kalori ve protein tahminleri Türkiye'deki tipik porsiyonlara göre makul olsun.
 - Önceki günler hakkında bilgi işe yarıyorsa kısaca değin (ör. "dün açık iyiydi", "dün tatlı yemiştin, bugün biraz dikkat"). Her mesajda tekrar etme, suçlayıcı olma.
@@ -1230,7 +1235,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const pending = pend[kind];
     let ids = pending.map((im) => im.url);
     if (server) ids = await Promise.all(pending.map((im) => api("img", { data: im.data }).then((r) => r.id)));
-    t.msgs.push({ r: "u", t: text, ...(kind === "food" ? { meal: askMeal } : {}), imgs: ids, ts: Date.now() });
+    t.msgs.push({ r: "u", t: text, imgs: ids, ts: Date.now() });
     pend[kind] = [];
     saveThread(t.id);
     rerenderChat(kind, true);
@@ -1261,14 +1266,14 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       img.src = URL.createObjectURL(file);
     });
   }
-  const VERD = { "en iyi": "best", olur: "ok", "az ye": "less", "kaçın": "avoid" };
+  const VERD = { "en iyi": "best", olur: "ok", "az ye": "less", "kaçın": "avoid", yeme: "avoid" };
   function askResultHTML(r) {
     if (!r) return "";
     const opts = (r.options || []).map((o) => {
       const v = String(o.verdict || "").toLocaleLowerCase("tr-TR");
       return `<div class="opt ${VERD[v] || "ok"}">
         <div class="opt-top"><b>${esc(o.name)}</b><span class="verdict">${esc(o.verdict || "")}</span></div>
-        ${o.portion ? `<div class="opt-portion">${icon("plate")} ${esc(o.portion)}</div>` : ""}
+        ${o.portion && !/^[\s\-—–.]*$/.test(o.portion) && VERD[v] !== "avoid" ? `<div class="opt-portion">${icon("plate")} ${esc(o.portion)}</div>` : ""}
         <div class="opt-meta">~${fmt(o.kcal)} kcal · ${fmt(o.protein)} g protein</div>
         ${o.why ? `<div class="opt-why">${esc(o.why)}</div>` : ""}
       </div>`;
@@ -1343,13 +1348,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         </div>
       </div>
       ${histOpen[kind] ? `<div class="thread-list">${histHTML(kind)}</div>` : ""}
-      <p class="muted small">${kind === "food"
-        ? "Seçenekleri yaz ya da menünün, rafın, yemek uygulamasının ekran görüntüsünü ekle: en iyisini ve <b>ne kadar</b> yemen gerektiğini söyler."
-        : "Her şeyi sorabilirsin: dizim ağrıyor ne yapayım, antrenmana gitmesem olur mu, ya da tamamen başka bir konu."}
-        Tek sohbet, günlerce devam eder; mesajlar tarihli kaydedilir. Hafızayı sıfırlamak için <b>Yeni sohbet</b>.
-        ${b ? (b.eaten != null ? ` Bugün kayıtlı ${fmt(b.eaten)} kcal, kalan ~<b>${fmt(Math.max(0, b.target - b.eaten))}</b> kcal.` : ` Hedefin günde ~${fmt(b.target)} kcal.`) : ""}</p>
       <div class="chat" id="chatBox-${kind}">${chatHTML(kind)}</div>
-      ${kind === "food" ? `<div class="meal-pick">${MEALS.map((m) => `<button data-meal="${m}" class="${m === askMeal ? "active" : ""}">${m}</button>`).join("")}</div>` : ""}
       <textarea id="chatText-${kind}" class="chat-input" rows="3" placeholder="${kind === "food"
         ? (n ? "Devam et: peki pilavı hiç yemesem? / Şunu yedim, akşama ne kalır?" : "Örn: Akşam evde mercimek çorbası, karnıyarık, pilav, cacık var. Ne kadar yiyeyim?&#10;ya da: Burger King mi, dönerci mi, ızgara köfte mi?")
         : "Örn: Bugün dizim ağrıyor, antrenman yapmalı mıyım?"}"></textarea>
@@ -1536,7 +1535,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const chatDays = [...new Set(Object.values(threads).flatMap((t) => t.msgs).filter((m) => m.r === "u").map(msgDay))];
     const keys = [...new Set([...Object.keys(cal), ...chatDays])].sort().reverse();
     const calKeys = keys.filter((k) => cal[k]);
-    if (!keys.length) return `<div class="card" id="histCard"><h2>Günlük kayıt</h2><p class="muted small">Günün kaydına bir şey eklediğin ve sohbet ettiğin her gün burada tarihiyle birikir: hangi gün kaç kalori açıkla bitti, o gün neler konuştun.</p></div>`;
+    if (!keys.length) return `<div class="card" id="histCard"><h2>Günlük kayıt</h2><p class="muted small">Henüz kayıt yok.</p></div>`;
     const sum = (ks) => ks.reduce((s, k) => s + cal[k].deficit, 0);
     const kg = (x) => (Math.abs(x) / 7700).toLocaleString("tr-TR", { maximumFractionDigits: 2 });
     const totLine = (label, ks) => {
@@ -1644,7 +1643,6 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const r = cal[calDate];
     const isToday = calDate === iso(today);
     return `<h2>${isToday ? "Bugünün" : esc(dayLabel(calDate)) + " günün"} kaydı</h2>
-      <p class="muted small">Gün içinde ne yediğini, ne yaptığını yazdıkça ekle: "10:00 2 yumurta, 1 dilim peynir", "30 dk eğimli yürüdüm", "adımım 11.000 oldu". Saat yazmazsan şu anki saat kullanılır. Gemini kalorisini hesaplar, günün toplamı aşağıda güncellenir.</p>
       ${(() => { const pend = pendingQ.filter((x) => x.k === calDate); return entries.length || pend.length ? `<div class="entries">${entries.map(entryHTML).join("")}${pend.map(pendingHTML).join("")}</div>` : `<p class="muted small chat-empty">${isToday ? "Bugün için henüz kayıt yok." : "Bu gün için kayıt yok."}</p>`; })()}
       ${r ? `<div class="day-total">
         <span>Alınan <b>${fmt(r.intake)}</b></span><span>Yakılan <b>${fmt(r.burn)}</b></span>
