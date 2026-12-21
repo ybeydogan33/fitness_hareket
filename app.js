@@ -1451,6 +1451,8 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const t = activeThread(kind, false);
     const n = t ? t.msgs.filter((m) => m.r === "u").length : 0;
     const b = kind === "food" && profileOk() ? budgetInfo(iso(today)) : null;
+    // Sohbet sekmesinde yazma kutusu üstte, mesajlar (gün ayraçlarıyla) altında
+    const box = `<div class="chat" id="chatBox-${kind}">${chatHTML(kind)}</div>`;
     return `<div class="card chat-card" id="chatCard-${kind}">
       <div class="chat-top">
         ${kind === "genel" ? "<span></span>" : `<h2>${K.title}</h2>`}
@@ -1460,7 +1462,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         </div>
       </div>
       ${histOpen[kind] ? `<div class="thread-list">${histHTML(kind)}</div>` : ""}
-      <div class="chat" id="chatBox-${kind}">${chatHTML(kind)}</div>
+      ${kind === "genel" ? "" : box}
       <textarea id="chatText-${kind}" class="chat-input" rows="1" enterkeyhint="send" placeholder="${kind === "food"
         ? "Ne yemelisin? Örn: köfte mi lahmacun mu?"
         : kind === "edit" ? "Örn: Push / pull / karın yapsam mantıklı mı? Dizim sakat." : "Örn: Bugün dizim ağrıyor, antrenman yapmalı mıyım?"}"></textarea>
@@ -1471,6 +1473,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       </div>
       <input type="file" id="chatFile-${kind}" data-chat-file="${kind}" accept="image/*" multiple hidden>
       <div id="chatMsg-${kind}" class="small" style="margin-top:8px">${!gemKey() ? noKeyHint() : ""}</div>
+      ${kind === "genel" ? box : ""}
       ${modelSelectHTML(kind)}
       <div class="usage-line small muted"></div>
     </div>`;
