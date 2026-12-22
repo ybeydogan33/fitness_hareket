@@ -808,25 +808,64 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
     localStorage.setItem(CAL_KEY, JSON.stringify(cal));
     try { localStorage.setItem(THREAD_KEY, JSON.stringify(threads)); } catch { /* görseller sığmazsa sadece sunucuda kalır */ }
   };
-  function push(a, body) {
+  // ---------- Gönderilemeyenler: bağlantı gelince otomatik yeniden gönderilir ----------
+  // Sadece anahtar saklanır ("calday:2026-12-22", "profile", "thread:<id>", "setting:<k>"); gövde gönderim anında güncel veriden kurulur.
+  const RETRY_KEY = "fitness-retry";
+  const retryQ = new Set(readJSON(RETRY_KEY) || []);
+  let retryTimer = null, retrying = false;
+  const saveRetry = () => localStorage.setItem(RETRY_KEY, JSON.stringify([...retryQ]));
+  function sentOk(key) {
+    if (retryQ.delete(key)) saveRetry();
+    if (!retryQ.size && syncErr) { syncErr = ""; renderSync(); }
+  }
+  function sendFailed(key, e) {
+    retryQ.add(key); saveRetry();
+    syncErr = e.message; renderSync();
+    if (!retryTimer) retryTimer = setTimeout(() => { retryTimer = null; retryNow(); }, 15000);
+  }
+  function bodyFor(key) {
+    const [a, ...rest] = key.split(":"), id = rest.join(":");
+    if (a === "calday") return { date: id, day: cal[id] || null };
+    if (a === "profile") return profileOk() ? { profile } : null;
+    if (a === "thread") return threads[id] ? { thread: threads[id] } : null;
+    if (a === "setting") return SETTINGS[id] ? { k: id, v: SETTINGS[id].get(), u: setU[id] || Date.now() } : null;
+    return null;
+  }
+  async function retryNow() {
+    if (retrying || !server) return;
+    if (!retryQ.size) { if (syncErr) { syncErr = ""; renderSync(); } return; }
+    retrying = true;
+    try {
+      for (const key of [...retryQ]) {
+        const body = bodyFor(key);
+        if (!body) { retryQ.delete(key); saveRetry(); continue; }
+        try { await api(key.split(":")[0], body); sentOk(key); }
+        catch (e) { sendFailed(key, e); break; } // hâlâ bağlantı yok: sonra tekrar
+      }
+      if (!retryQ.size && syncErr) { syncErr = ""; renderSync(); }
+    } finally { retrying = false; }
+  }
+  window.addEventListener("online", () => (server ? retryNow() : server === null && syncLoad()));
+  document.addEventListener("click", (ev) => { if (ev.target.closest("[data-sync-retry]")) { if (server) retryNow(); else syncLoad(); } });
+  function push(a, body, key) {
     keepLocal();
     if (!server) return Promise.resolve();
-    return api(a, body).then(() => { if (syncErr) { syncErr = ""; renderSync(); } }).catch((e) => { syncErr = e.message; renderSync(); });
+    return api(a, body).then(() => sentOk(key)).catch((e) => sendFailed(key, e));
   }
-  const saveProfile = () => push("profile", { profile });
-  const saveCalDay = (k) => push("calday", { date: k, day: cal[k] || null });
+  const saveProfile = () => push("profile", { profile }, "profile");
+  const saveCalDay = (k) => push("calday", { date: k, day: cal[k] || null }, "calday:" + k);
   function saveThread(id) {
     keepLocal();
     if (!server) return Promise.resolve();
     return api("thread", { thread: threads[id] }).then((j) => {
-      if (syncErr) { syncErr = ""; renderSync(); }
+      sentOk("thread:" + id);
       const t = threads[id];
       if (j.thread && t && j.thread.msgs.length !== t.msgs.length) {
         Object.assign(t, j.thread); // aynı nesne kalsın (gönderim sürerken referans bozulmasın)
         keepLocal();
         if (!busy[t.kind]) rerenderChat(t.kind);
       }
-    }).catch((e) => { syncErr = e.message; renderSync(); });
+    }).catch((e) => sendFailed("thread:" + id, e));
   }
   // İki listedeki mesajları birleştir (sunucudakiyle aynı mantık)
   function mergeMsgs(a, b) {
@@ -854,7 +893,7 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
   function shareSetting(k) {
     setU[k] = Date.now();
     localStorage.setItem(SET_U_KEY, JSON.stringify(setU));
-    if (server) api("setting", { k, v: SETTINGS[k].get(), u: setU[k] }).catch((e) => { syncErr = e.message; renderSync(); });
+    if (server) api("setting", { k, v: SETTINGS[k].get(), u: setU[k] }).then(() => sentOk("setting:" + k)).catch((e) => sendFailed("setting:" + k, e));
   }
   function applySettings(s) {
     for (const k of Object.keys(SETTINGS)) {
@@ -876,6 +915,8 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
       // Bu cihazda olup sunucuda olmayanları (ilk geçiş) sunucuya taşı
       if (d.profile) profile = d.profile; else if (profileOk()) api("profile", { profile }).catch(() => {});
       const sc = d.cal || {};
+      // Gönderilememiş günler: bu cihazdaki hali geçerli (silinmişse silinmiş kalsın)
+      for (const key of retryQ) if (key.startsWith("calday:")) { const k = key.slice(7); if (cal[k]) sc[k] = cal[k]; else delete sc[k]; }
       for (const [k, v] of Object.entries(cal)) if (!sc[k] || (sc[k].u || 0) < (v.u || 0)) { sc[k] = v; api("calday", { date: k, day: v }).catch(() => {}); }
       cal = sc;
       const st = d.threads || {};
@@ -896,7 +937,12 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
       applySettings(d.settings || {});
       if (d.usage && typeof d.usage === "object") { usage = { ...usage, ...d.usage }; localStorage.setItem(USAGE_KEY, JSON.stringify(usage)); }
       keepLocal();
-    } catch { server = false; }
+      retryNow();
+    } catch (e) {
+      // Bağlantı hatası (TypeError) sunucunun olmadığı anlamına gelmez: durum değişmesin, sonra tekrar denenir
+      if (!(e instanceof TypeError)) server = false;
+      else if (server) { syncErr = e.message; }
+    }
     rerenderKeep();
   }
   // Yazılmakta olan metinleri kaybetmeden ekranı yenile
@@ -921,8 +967,12 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
     const el = $("#syncNote");
     if (!el) return;
     el.className = "sync-note small " + (syncErr ? "bad" : "muted");
-    el.textContent = syncErr ? "Sunucuya kaydedilemedi: " + syncErr + " (bu cihazda duruyor, tekrar dene)"
-      : server ? "✓ Kayıtlar sunucuda; telefon ve bilgisayar eşit (uygulamaya dönünce yenilenir)."
+    const net = /fetch|network|load failed|internet/i.test(syncErr);
+    if (syncErr) {
+      el.innerHTML = `${net ? "Bağlantı koptuğu için sunucuya gönderilemedi" : "Sunucuya kaydedilemedi: " + esc(syncErr)}. Kayıtların bu cihazda duruyor, bağlantı gelince kendiliğinden gönderilecek. <button class="linkbtn" data-sync-retry>Şimdi dene</button>`;
+      return;
+    }
+    el.textContent = server ? "✓ Kayıtlar sunucuda; telefon ve bilgisayar eşit (uygulamaya dönünce yenilenir)."
       : server === false ? "Sunucu yok: kayıtlar sadece bu cihazda." : "";
   }
 
@@ -2020,11 +2070,14 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   function dayCardHTML() {
     const r = cal[calDate];
     const isToday = calDate === iso(today);
+    // Gemini'ye yazdığın mesajlar (hızlı eklenenler hariç; onlar alttaki listede) ve hesaplanmakta olanlar
+    const msgs = entriesOf(calDate).filter((e) => !e.q);
+    const pend = pendingQ.filter((x) => x.k === calDate && (!x.replace || x.err));
     return `<h2>${isToday ? "Bugünkü kalori" : esc(dayLabel(calDate)) + " kalorisi"}</h2>
-      ${(() => { const pend = pendingQ.filter((x) => x.k === calDate); return pend.length ? `<div class="entries">${pend.map(pendingHTML).join("")}</div>` : ""; })()}
       <div class="ai-box">
         <div class="ai-head">${icon("sparkle")}<b>Yazarak ekle</b><span class="muted small">Gemini hesaplar</span></div>
-        <p class="muted small ai-sub">Yediğin, içtiğin ya da yaptığın her şeyi düz yazıyla yaz; kalemlere ayırıp kalorisini hesaplar. Saat yazmazsan şu anki saat kullanılır.</p>
+        ${msgs.length || pend.length ? `<div class="entries ai-hist">${msgs.map(entryHTML).join("")}${pend.map(pendingHTML).join("")}</div>`
+          : `<p class="muted small ai-sub">Yediğin, içtiğin ya da yaptığın her şeyi düz yazıyla yaz; kalemlere ayırıp kalorisini hesaplar. Saat yazmazsan şu anki saat kullanılır.</p>`}
         <textarea id="calText" class="chat-input" rows="2" placeholder="${isToday ? "Örn: 10:00 2 yumurta, 1 dilim peynir, 5 zeytin" : "Örn: Öğlen tavuk döner dürüm ve ayran"}"></textarea>
         <button class="btn primary block ai-go" id="calGo" ${gemKey() ? "" : "disabled"}>${icon("sparkle")} Gemini ile hesapla ve ekle</button>
         <div id="calMsg" class="small" style="margin-top:8px">${!gemKey() ? noKeyHint() : ""}</div>
@@ -2035,7 +2088,9 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       ${r ? `<button class="btn block day-del" id="calDel">${icon("trash")} Günün kaydını sil</button>` : ""}`;
   }
 
-  function renderCal() {
+  // Ekran her yenilendiğinde yarım kalan yazılar (taslaklar) geri gelsin
+  function renderCal() { renderCalRaw(); restoreDrafts(); }
+  function renderCalRaw() {
     // Eski "bant hariç" düşülmüş adım kayıtlarını bir kerelik tam adımla yeniden hesapla
     for (const k of [calDate, previewKey()]) {
       const r = cal[k];
