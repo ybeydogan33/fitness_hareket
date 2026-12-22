@@ -1656,7 +1656,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const day = entriesOf(calDate);
     const cnt = (id) => (day.find((e) => e.q === "drink:" + id)?.n || 0);
     const stepE = day.find((e) => e.q === "steps");
-    const td = { ...treadDefaults(), ...(quickLast.tread || {}) };
+    const td = treadDefaults();
     const planned = workoutOn(calDate);
     const titles = workoutTitles();
     const wSel = quickLast.wTitle && !planned ? quickLast.wTitle : planned || titles[0] || "";
@@ -1684,13 +1684,12 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         <button class="btn sm" data-quick="workout">Ekle</button>
       </div>
       <div class="quick-row">
-        <label class="q-lbl q-lbl-row">Yürüyüş bandı <span class="q-time">saat <input id="qTime" type="time" value="" title="Boş bırakırsan eklediğin anın saati yazılır"></span></label>
+        <label class="q-lbl">Yürüyüş bandı</label>
         <input id="qInc" type="number" inputmode="decimal" class="q-num" value="${td.inc}"><span class="q-unit">eğim</span>
         <input id="qSpd" type="number" inputmode="decimal" class="q-num" value="${td.spd}"><span class="q-unit">hız</span>
         <input id="qMin" type="number" inputmode="numeric" class="q-num" value="${td.min}"><span class="q-unit">dk</span>
         <button class="btn sm" data-quick="tread">+ Ekle</button>
       </div>
-      ${(() => { const ts = day.filter((e) => e.q === "tread").sort((a, b) => (a.time || "").localeCompare(b.time || "")); return ts.length ? `<div class="q-list">${ts.map((e) => `<span>${esc(e.time)} · ${esc(e.text.replace(/^Yürüyüş bandı /, ""))} · <b>−${fmt(e.acts[0]?.kcal)}</b></span>`).join("")}<small class="muted">Her “Ekle” yeni bir bant kaydı açar. Saat boşsa eklediğin anın saati yazılır; sabahkini sonradan giriyorsan saati seç.</small></div>` : ""; })()}
       <p class="muted small q-hint" id="qHint"><span id="qWorkK">${workoutHint(wc)}</span> <span id="qTreadK">Bant: bu değerlerle ~${fmt(tc.kcal)} kcal.</span> ${planned ? `Programda ${calDate === iso(today) ? "bugün" : "bu gün"}: ${esc(planned)}.` : "Programda bu gün antrenman yok."} Bantta atılan adımlar günlük adımdan düşülür.</p>
     </details>`;
   }
@@ -1713,6 +1712,29 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     return { q: "drink:" + d.id, n, text: `${n} ${d.unit}`, foods: n ? [{ name: `${n} ${d.unit}`, kcal: d.kcal * n, protein: 0 }] : [] };
   }
   const numIn = (id) => +String($("#" + id)?.value || "").replace(",", ".");
+  const dec = (x) => String(x).replace(".", ",");
+  function stepsEntry(s) {
+    return { q: "steps", p: { steps: s }, text: `Günlük adım ${fmt(s)}`, acts: [{ name: `Günlük adım (${fmt(s)})`, kcal: stepKcal(s), steps: s }] };
+  }
+  function workoutEntry(title, ex) {
+    const c = workoutCalc(ex);
+    const name = `${title} antrenmanı · ${ex} hareket × ${SETS}×${REPS} (~${c.min} dk)`;
+    return { q: "workout", p: { title, ex }, text: name, acts: [{ name, kcal: c.kcal }] };
+  }
+  function treadEntry(inc, spd, min) {
+    const c = treadCalc(inc, spd, min);
+    const name = `Yürüyüş bandı ${min} dk · ${dec(inc)} eğim · ${dec(spd)} hız`;
+    return { q: "tread", p: { inc, spd, min }, text: name, acts: [{ name, kcal: c.kcal, tsteps: c.steps }] };
+  }
+  // Hızlı kaydın değerleri (eski kayıtlarda yazıdan çıkarılır)
+  function quickParams(e) {
+    if (e.p) return e.p;
+    const num = (x) => +String(x || "").replace(",", ".");
+    if (e.q === "tread") { const m = e.text.match(/(\d+) dk · ([\d,.]+) eğim · ([\d,.]+) hız/) || []; return { min: num(m[1]) || 25, inc: num(m[2]), spd: num(m[3]) || 5 }; }
+    if (e.q === "workout") return { title: e.text.split(" antrenmanı")[0], ex: num((e.text.match(/(\d+) hareket/) || [])[1]) || 6 };
+    if (e.q === "steps") return { steps: e.acts[0]?.steps || 0 };
+    return {};
+  }
   function handleQuick(t) {
     const k = calDate;
     if (t.dataset.quickDrink) {
@@ -1727,7 +1749,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     if (kind === "steps") {
       const s = n0(numIn("qSteps"));
       if (!(s > 0 && s < 100000)) { calMsg("Adım sayısını yaz.", "bad"); return true; }
-      addQuick(k, { q: "steps", text: `Günlük adım ${fmt(s)}`, acts: [{ name: `Günlük adım (${fmt(s)})`, kcal: stepKcal(s), steps: s }] }, "steps");
+      addQuick(k, stepsEntry(s), "steps");
       return true;
     }
     if (kind === "workout") {
@@ -1737,20 +1759,13 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       quickLast.wN = ex;
       if (v !== "__other") quickLast.wTitle = title;
       localStorage.setItem(QUICK_KEY, JSON.stringify(quickLast));
-      const c = workoutCalc(ex);
-      const name = `${title} antrenmanı · ${ex} hareket × ${SETS}×${REPS} (~${c.min} dk)`;
-      addQuick(k, { q: "workout", text: name, acts: [{ name, kcal: c.kcal }] });
+      addQuick(k, workoutEntry(title, ex));
       return true;
     }
     if (kind === "tread") {
       const inc = numIn("qInc"), spd = numIn("qSpd"), min = n0(numIn("qMin"));
       if (!(inc >= 0 && inc <= 30) || !(spd > 0 && spd <= 25) || !(min > 0 && min < 300)) { calMsg("Eğim (0–30), hız (km/s) ve dakikayı yaz.", "bad"); return true; }
-      quickLast.tread = { inc, spd, min };
-      localStorage.setItem(QUICK_KEY, JSON.stringify(quickLast));
-      const c = treadCalc(inc, spd, min);
-      const name = `Yürüyüş bandı ${min} dk · ${String(inc).replace(".", ",")} eğim · ${String(spd).replace(".", ",")} hız`;
-      const tm = ($("#qTime")?.value || "").match(/^\d{2}:\d{2}$/)?.[0];
-      addQuick(k, { q: "tread", text: name, acts: [{ name, kcal: c.kcal, tsteps: c.steps }], ...(tm ? { time: tm } : {}) });
+      addQuick(k, treadEntry(inc, spd, min)); // sonra alanlar programdaki varsayılana döner
       return true;
     }
     return false;
@@ -1801,6 +1816,57 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const steps = acts.filter((a) => a.steps).sort((a, b) => a.ts - b.ts);
     return { foods, acts: [...acts.filter((a) => !a.steps), ...steps.slice(-1)] };
   }
+  // Alttaki listede bir satır: düzenle + sil; düzenlenen kaydın ilk satırının altında düzenleyici açılır
+  let editItem = null; // düzenlenen kaydın kimliği
+  function itemLine(k, it, type, label) {
+    const e = entriesOf(k).find((x) => x.id === it.eid);
+    const busyE = pendingQ.some((x) => x.replace === it.eid && !x.err);
+    const canEdit = e && e.id !== "eski" && !(e.q || "").startsWith("drink:") && !busyE;
+    const first = e && (type === "f" ? it.i === 0 : !e.foods.length && it.i === 0);
+    const line = `<div class="cal-line"><span>${label}${busyE ? ` <small class="typing">${icon("sparkle")} yeniden hesaplanıyor…</small>` : ""}</span><b>${fmt(it.kcal)}</b>
+      ${canEdit ? `<button class="icon-btn item-del" data-item-edit="${esc(it.eid)}" aria-label="Düzenle">${icon("pencil")}</button>` : ""}
+      <button class="icon-btn item-del" data-item-del="${esc(it.eid)}|${type}|${it.i}" aria-label="Sil">${icon("x")}</button></div>`;
+    return line + (editItem === it.eid && first ? itemEditorHTML(e) : "");
+  }
+  function itemEditorHTML(e) {
+    const p = quickParams(e);
+    const num = (id, v, unit, mode = "numeric") => `<input id="${id}" type="number" inputmode="${mode}" class="q-num" value="${esc(v)}"><span class="q-unit">${unit}</span>`;
+    const body = e.q === "tread" ? num("eInc", p.inc, "eğim", "decimal") + num("eSpd", p.spd, "hız", "decimal") + num("eMin", p.min, "dk")
+      : e.q === "workout" ? `<span class="q-unit">${esc(p.title)}</span>` + num("eEx", p.ex, "hareket")
+      : e.q === "steps" ? `<input id="eSteps" type="number" inputmode="numeric" value="${esc(p.steps)}" style="flex:1"><span class="q-unit">adım</span>`
+      : `<textarea id="eText" class="chat-input" rows="2" style="margin:0">${esc(e.text)}</textarea>`;
+    return `<div class="item-edit"><div class="quick-row" style="margin:0">${body}</div>
+      ${e.q ? "" : `<p class="muted small" style="margin:6px 0 0">Bu kaydın tüm kalemleri yazdığın metinden Gemini ile yeniden hesaplanır.</p>`}
+      <div class="btn-row" style="margin-top:8px"><button class="btn primary sm" data-item-save="${esc(e.id)}">Kaydet</button><button class="btn sm" data-item-cancel>Vazgeç</button></div></div>`;
+  }
+  function saveItemEdit(k, id) {
+    const list = entriesOf(k);
+    const e = list.find((x) => x.id === id);
+    if (!e) return;
+    let part = null;
+    if (e.q === "tread") {
+      const inc = numIn("eInc"), spd = numIn("eSpd"), min = n0(numIn("eMin"));
+      if (!(inc >= 0 && inc <= 30) || !(spd > 0 && spd <= 25) || !(min > 0 && min < 300)) return;
+      part = treadEntry(inc, spd, min);
+    } else if (e.q === "workout") {
+      const ex = n0(numIn("eEx")); if (!(ex > 0 && ex <= 20)) return;
+      part = workoutEntry(quickParams(e).title, ex);
+    } else if (e.q === "steps") {
+      const st = n0(numIn("eSteps")); if (!(st > 0 && st < 100000)) return;
+      part = stepsEntry(st);
+    } else {
+      const text = ($("#eText")?.value || "").trim();
+      editItem = null;
+      if (text.length < 2 || text === e.text) return;
+      pendingQ.push({ id: Date.now().toString(36), k, text, time: e.time, replace: id });
+      savePending();
+      processQueue();
+      return;
+    }
+    editItem = null;
+    cal[k] = dayFromEntries(list.map((x) => (x.id === id ? { ...x, ...part } : x)), cal[k]);
+    saveCalDay(k);
+  }
   function resultHTML(r, k) {
     const def = r.deficit;
     const cls = def >= 0 ? "good" : "bad";
@@ -1814,10 +1880,10 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       </div>
       ${r.note ? `<p class="cal-note">${icon("sparkle")} ${esc(r.note)}</p>` : ""}
       <h3 class="cal-h">Yediklerin</h3>
-      ${(() => { const it = dayItems(k || calDate); return (it.foods.map((f) => `<div class="cal-line"><span>${f.time && f.time !== "gün sonu" ? `<small class="muted">${esc(f.time)}</small> ` : ""}${esc(f.name)}</span><b>${fmt(f.kcal)}</b><button class="icon-btn item-del" data-item-del="${esc(f.eid)}|f|${f.i}" aria-label="Sil">${icon("x")}</button></div>`).join("") || `<p class="muted small">Yemek yazılmamış.</p>`) ; })()}
+      ${(() => { const it = dayItems(k || calDate); return (it.foods.map((f) => itemLine(k || calDate, f, "f", `${f.time && f.time !== "gün sonu" ? `<small class="muted">${esc(f.time)}</small> ` : ""}${esc(f.name)}`)).join("") || `<p class="muted small">Yemek yazılmamış.</p>`) ; })()}
       <h3 class="cal-h">Yaktıkların</h3>
       <div class="cal-line"><span>Vücudun günlük temel yakımı <small class="muted">(nefes, sindirim, oturma)</small></span><b>${fmt(r.base)}</b></div>
-      ${dayItems(k || calDate).acts.map((a) => `<div class="cal-line"><span>${esc(a.name)}</span><b>${fmt(a.kcal)}</b><button class="icon-btn item-del" data-item-del="${esc(a.eid)}|a|${a.i}" aria-label="Sil">${icon("x")}</button></div>`).join("")}
+      ${dayItems(k || calDate).acts.map((a) => itemLine(k || calDate, a, "a", esc(a.name))).join("")}
 
       <p class="muted small" style="margin:12px 0 0">Tahmindir, ±%15 sapabilir. Eğilimi takip et: haftalık ~7.700 kcal açık ≈ 1 kg yağ.</p>
     </div>`;
@@ -2143,6 +2209,15 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       return;
     }
     if (t.dataset.calDay) { showPreview(t.dataset.calDay); return; }
+    if (t.dataset.itemEdit || t.dataset.itemCancel != null || t.dataset.itemSave) {
+      const k = previewKey();
+      if (t.dataset.itemEdit) editItem = editItem === t.dataset.itemEdit ? null : t.dataset.itemEdit;
+      else if (t.dataset.itemCancel != null) editItem = null;
+      else saveItemEdit(k, t.dataset.itemSave);
+      const y = window.scrollY; renderCal(); restoreDrafts(); window.scrollTo(0, y);
+      if (editItem) { const f = $(".item-edit input, .item-edit textarea"); f?.focus({ preventScroll: true }); }
+      return;
+    }
     if (t.dataset.itemDel) {
       if (!t.dataset.confirm) { t.dataset.confirm = "1"; t.classList.add("confirm"); t.title = "Silmek için tekrar bas"; return; }
       const [eid, type, idx] = t.dataset.itemDel.split("|");
@@ -2163,6 +2238,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   });
   $("#view-cal").addEventListener("keydown", (ev) => {
     if (ev.target.id === "calText" && ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); $("#calGo")?.click(); }
+    if (ev.key === "Enter" && !ev.shiftKey && ev.target.closest?.(".item-edit")) { ev.preventDefault(); ev.target.closest(".item-edit").querySelector("[data-item-save]")?.click(); return; }
     if (ev.key === "Enter" && ev.target.closest?.(".quick-row")) { ev.preventDefault(); ev.target.closest(".quick-row").querySelector("button")?.click(); }
   });
   $("#view-cal").addEventListener("toggle", (ev) => { if (ev.target.classList?.contains("quick")) quickOpen = ev.target.open; }, true);
