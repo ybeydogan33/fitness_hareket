@@ -1684,22 +1684,25 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         <button class="btn sm" data-quick="workout">Ekle</button>
       </div>
       <div class="quick-row">
-        <label class="q-lbl q-lbl-row">Yürüyüş bandı <span class="q-time">saat <input id="qTime" type="time" value="${calDate === iso(today) ? hhmmNow() : ""}"></span></label>
+        <label class="q-lbl q-lbl-row">Yürüyüş bandı <span class="q-time">saat <input id="qTime" type="time" value="" title="Boş bırakırsan eklediğin anın saati yazılır"></span></label>
         <input id="qInc" type="number" inputmode="decimal" class="q-num" value="${td.inc}"><span class="q-unit">eğim</span>
         <input id="qSpd" type="number" inputmode="decimal" class="q-num" value="${td.spd}"><span class="q-unit">hız</span>
         <input id="qMin" type="number" inputmode="numeric" class="q-num" value="${td.min}"><span class="q-unit">dk</span>
         <button class="btn sm" data-quick="tread">+ Ekle</button>
       </div>
-      ${(() => { const ts = day.filter((e) => e.q === "tread").sort((a, b) => (a.time || "").localeCompare(b.time || "")); return ts.length ? `<div class="q-list">${ts.map((e) => `<span>${esc(e.time)} · ${esc(e.text.replace(/^Yürüyüş bandı /, ""))} · <b>−${fmt(e.acts[0]?.kcal)}</b></span>`).join("")}<small class="muted">Her “Ekle” yeni bir bant kaydı açar (sabah + akşam gibi).</small></div>` : ""; })()}
+      ${(() => { const ts = day.filter((e) => e.q === "tread").sort((a, b) => (a.time || "").localeCompare(b.time || "")); return ts.length ? `<div class="q-list">${ts.map((e) => `<span>${esc(e.time)} · ${esc(e.text.replace(/^Yürüyüş bandı /, ""))} · <b>−${fmt(e.acts[0]?.kcal)}</b></span>`).join("")}<small class="muted">Her “Ekle” yeni bir bant kaydı açar. Saat boşsa eklediğin anın saati yazılır; sabahkini sonradan giriyorsan saati seç.</small></div>` : ""; })()}
       <p class="muted small q-hint" id="qHint"><span id="qWorkK">${workoutHint(wc)}</span> <span id="qTreadK">Bant: bu değerlerle ~${fmt(tc.kcal)} kcal.</span> ${planned ? `Programda ${calDate === iso(today) ? "bugün" : "bu gün"}: ${esc(planned)}.` : "Programda bu gün antrenman yok."} Bantta atılan adımlar günlük adımdan düşülür.</p>
     </details>`;
   }
   // Hızlı kaydı güne ekle (aynı türdeki eskisinin yerine geçebilir)
-  function addQuick(k, e, replaceQ) {
+  // Yeni ya da güncellenen kayıt, Gemini'yle eklenenler gibi eklendiği saatle (listenin sonuna) girer.
+  // keepTime: sadece azaltmada (−) kayıt yerinde kalır.
+  function addQuick(k, e, replaceQ, keepTime) {
     let list = entriesOf(k);
     const old = replaceQ && list.find((x) => x.q === replaceQ);
-    const time = old ? old.time : k === iso(today) ? hhmmNow() : "—";
-    const full = { id: old ? old.id : Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ts: old && replaceQ !== "steps" ? old.ts : Date.now(), time, note: "", foods: [], acts: [], ...e };
+    const stay = old && keepTime;
+    const time = stay ? old.time : k === iso(today) ? hhmmNow() : "—";
+    const full = { id: old ? old.id : Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ts: stay ? old.ts : Date.now(), time, note: "", foods: [], acts: [], ...e };
     list = old ? list.map((x) => (x.id === old.id ? full : x)) : [...list, full];
     list = list.filter((x) => x.foods.length || x.acts.length);
     if (list.length) cal[k] = dayFromEntries(list, cal[k]); else delete cal[k];
@@ -1716,7 +1719,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       const d = DRINKS.find((x) => x.id === t.dataset.quickDrink);
       const cur = entriesOf(k).find((e) => e.q === "drink:" + d.id)?.n || 0;
       const n = Math.max(0, cur + (+t.dataset.delta || 1));
-      if (n !== cur) addQuick(k, drinkEntry(d, n), "drink:" + d.id);
+      if (n !== cur) addQuick(k, drinkEntry(d, n), "drink:" + d.id, n < cur);
       return true;
     }
     const kind = t.dataset.quick;
