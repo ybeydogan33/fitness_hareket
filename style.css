@@ -650,7 +650,7 @@ span.muted .linkbtn { display: inline; padding: 0; font-size: inherit; }
 .chart.swipe-prev { animation: swipe-in-right .2s ease-out; }
 
 /* ============ Hızlı ekle ============ */
-.quick { margin: 10px 0 12px; padding: 10px 12px; background: var(--surface-2); border-radius: var(--r-sm); }
+.quick { margin: 14px 0 4px; padding: 10px 12px; background: var(--surface-2); border-radius: var(--r-sm); }
 .quick summary { cursor: pointer; font-weight: 700; font-size: 14px; list-style: none; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .quick summary::-webkit-details-marker { display: none; }
 .quick summary::before { content: "▸"; color: var(--accent); transition: transform .15s; }
@@ -664,17 +664,28 @@ span.muted .linkbtn { display: inline; padding: 0; font-size: inherit; }
 .quick-row .q-unit { font-size: 12px; color: var(--muted); margin: 0 2px 0 -2px; }
 .quick-row .btn.sm { height: 36px; padding: 0 12px; font-size: 13.5px; margin-left: auto; }
 .quick-row.drinks { margin-top: 12px; }
-.q-drink, .q-undo { height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--surface); color: var(--text); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
-.q-drink b { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 4px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: var(--bg); font-size: 12px; }
-.q-undo { color: var(--muted); padding: 0 12px; }
-.q-drink:active, .q-undo:active { transform: scale(.96); }
+.q-drink { display: inline-flex; align-items: center; height: 36px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--surface); }
+.q-drink.on { border-color: var(--accent); }
+.q-name { padding: 0 6px; font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.q-name b { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 2px; padding: 0 5px; border-radius: 999px; background: var(--surface-3); color: var(--muted); font-size: 12px; }
+.q-drink.on .q-name b { background: var(--accent); color: var(--bg); }
+.q-step { width: 34px; height: 34px; border: 0; border-radius: 999px; background: none; color: var(--text); font: inherit; font-size: 18px; font-weight: 700; line-height: 1; cursor: pointer; }
+.q-step:disabled { color: var(--muted); opacity: .4; cursor: default; }
+.q-step:not(:disabled):active { background: var(--surface-3); transform: scale(.92); }
 .q-hint { margin: 10px 0 0; }
 
 /* ============ Yazarak ekle (Gemini) ============ */
-.ai-box { margin: 4px 0 0; padding: 12px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface-2); }
-.ai-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
-.ai-head .i { width: 16px; height: 16px; color: var(--accent); }
+.ai-box { margin: 10px 0 0; padding: 14px; border: 1.5px solid var(--accent); border-radius: var(--r-md); background: var(--surface-2); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 10%, transparent); }
+.ai-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 16px; }
+.ai-head .i { width: 18px; height: 18px; color: var(--accent); }
+.ai-box .chat-input { min-height: 64px; font-size: 15px; }
 .ai-sub { margin: 4px 0 0; }
 .ai-box .chat-input { margin-top: 10px; }
 .ai-box .ai-go { margin-top: 8px; }
 .day-del { margin-top: 10px; background: none; color: var(--muted); font-size: 13px; }
+.quick-row .q-lbl-row { display: flex; align-items: center; justify-content: space-between; }
+.q-time { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
+.quick-row .q-time input { height: 30px; padding: 0 8px; font-size: 13px; }
+.q-list { display: grid; gap: 4px; margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: var(--bg); font-size: 13px; }
+.q-list b { color: var(--accent); font-weight: 600; }
+.q-list small { font-size: 11.5px; }

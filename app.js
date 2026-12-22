@@ -1666,8 +1666,11 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     return `<details class="quick" ${quickOpen ? "open" : ""}>
       <summary>Hızlı ekle <span class="muted small">Gemini'siz, anında hesaplanır</span></summary>
       <div class="quick-row drinks">
-        ${DRINKS.map((d) => `<button class="q-drink" data-quick-drink="${d.id}">${esc(d.name)}${cnt(d.id) ? ` <b>${cnt(d.id)}</b>` : ""}</button>`).join("")}
-        ${DRINKS.some((d) => cnt(d.id)) ? `<button class="q-undo" data-quick-undo aria-label="Son içeceği geri al">−1</button>` : ""}
+        ${DRINKS.map((d) => `<div class="q-drink ${cnt(d.id) ? "on" : ""}">
+          <button class="q-step" data-quick-drink="${d.id}" data-delta="-1" aria-label="${esc(d.name)} bir azalt" ${cnt(d.id) ? "" : "disabled"}>−</button>
+          <span class="q-name">${esc(d.name)} <b>${cnt(d.id)}</b></span>
+          <button class="q-step" data-quick-drink="${d.id}" data-delta="1" aria-label="${esc(d.name)} bir artır">+</button>
+        </div>`).join("")}
       </div>
       <div class="quick-row">
         <label class="q-lbl">Günlük adım</label>
@@ -1681,12 +1684,13 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         <button class="btn sm" data-quick="workout">Ekle</button>
       </div>
       <div class="quick-row">
-        <label class="q-lbl">Yürüyüş bandı</label>
+        <label class="q-lbl q-lbl-row">Yürüyüş bandı <span class="q-time">saat <input id="qTime" type="time" value="${calDate === iso(today) ? hhmmNow() : ""}"></span></label>
         <input id="qInc" type="number" inputmode="decimal" class="q-num" value="${td.inc}"><span class="q-unit">eğim</span>
         <input id="qSpd" type="number" inputmode="decimal" class="q-num" value="${td.spd}"><span class="q-unit">hız</span>
         <input id="qMin" type="number" inputmode="numeric" class="q-num" value="${td.min}"><span class="q-unit">dk</span>
-        <button class="btn sm" data-quick="tread">Ekle</button>
+        <button class="btn sm" data-quick="tread">+ Ekle</button>
       </div>
+      ${(() => { const ts = day.filter((e) => e.q === "tread").sort((a, b) => (a.time || "").localeCompare(b.time || "")); return ts.length ? `<div class="q-list">${ts.map((e) => `<span>${esc(e.time)} · ${esc(e.text.replace(/^Yürüyüş bandı /, ""))} · <b>−${fmt(e.acts[0]?.kcal)}</b></span>`).join("")}<small class="muted">Her “Ekle” yeni bir bant kaydı açar (sabah + akşam gibi).</small></div>` : ""; })()}
       <p class="muted small q-hint" id="qHint"><span id="qWorkK">${workoutHint(wc)}</span> <span id="qTreadK">Bant: bu değerlerle ~${fmt(tc.kcal)} kcal.</span> ${planned ? `Programda ${calDate === iso(today) ? "bugün" : "bu gün"}: ${esc(planned)}.` : "Programda bu gün antrenman yok."} Bantta atılan adımlar günlük adımdan düşülür.</p>
     </details>`;
   }
@@ -1711,18 +1715,8 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     if (t.dataset.quickDrink) {
       const d = DRINKS.find((x) => x.id === t.dataset.quickDrink);
       const cur = entriesOf(k).find((e) => e.q === "drink:" + d.id)?.n || 0;
-      quickUndo.push(d.id);
-      addQuick(k, drinkEntry(d, cur + 1), "drink:" + d.id);
-      return true;
-    }
-    if (t.dataset.quickUndo != null) {
-      const day = entriesOf(k);
-      let id;
-      while ((id = quickUndo.pop()) && !day.some((e) => e.q === "drink:" + id && e.n)) { /* bu günde yoksa atla */ }
-      const e = id ? day.find((x) => x.q === "drink:" + id) : [...day].reverse().find((x) => (x.q || "").startsWith("drink:") && x.n);
-      if (!e) return true;
-      const d = DRINKS.find((x) => "drink:" + x.id === e.q);
-      addQuick(k, drinkEntry(d, e.n - 1), e.q);
+      const n = Math.max(0, cur + (+t.dataset.delta || 1));
+      if (n !== cur) addQuick(k, drinkEntry(d, n), "drink:" + d.id);
       return true;
     }
     const kind = t.dataset.quick;
@@ -1752,12 +1746,12 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       localStorage.setItem(QUICK_KEY, JSON.stringify(quickLast));
       const c = treadCalc(inc, spd, min);
       const name = `Yürüyüş bandı ${min} dk · ${String(inc).replace(".", ",")} eğim · ${String(spd).replace(".", ",")} hız`;
-      addQuick(k, { q: "tread", text: name, acts: [{ name, kcal: c.kcal, tsteps: c.steps }] });
+      const tm = ($("#qTime")?.value || "").match(/^\d{2}:\d{2}$/)?.[0];
+      addQuick(k, { q: "tread", text: name, acts: [{ name, kcal: c.kcal, tsteps: c.steps }], ...(tm ? { time: tm } : {}) });
       return true;
     }
     return false;
   }
-  const quickUndo = [];
 
   // Eski "gün sonu" kayıtlarını tek bir kayda çevir (kaybolmasın)
   function entriesOf(k) {
@@ -1967,7 +1961,6 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         <span>Alınan <b>${fmt(r.intake)}</b></span><span>Yakılan <b>${fmt(r.burn)}</b></span>
         <span>${r.deficit >= 0 ? "Açık" : "Fazla"} <b class="${r.deficit >= 0 ? "good" : "bad"}">${fmt(Math.abs(r.deficit))}</b></span>
       </div>` : ""}
-      ${quickHTML()}
       <div class="ai-box">
         <div class="ai-head">${icon("sparkle")}<b>Yazarak ekle</b><span class="muted small">Gemini hesaplar</span></div>
         <p class="muted small ai-sub">Yediğin, içtiğin ya da yaptığın her şeyi düz yazıyla yaz; kalemlere ayırıp kalorisini hesaplar. Saat yazmazsan şu anki saat kullanılır.</p>
@@ -1977,6 +1970,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         ${modelSelectHTML("entry")}
         <div class="usage-line small muted"></div>
       </div>
+      ${quickHTML()}
       ${r ? `<button class="btn block day-del" id="calDel">${icon("trash")} Günün kaydını sil</button>` : ""}`;
   }
 
