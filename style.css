@@ -648,3 +648,24 @@ span.muted .linkbtn { display: inline; padding: 0; font-size: inherit; }
 .days.swipe-prev { animation: swipe-in-right .2s ease-out; }
 .chart.swipe-next { animation: swipe-in-left .2s ease-out; }
 .chart.swipe-prev { animation: swipe-in-right .2s ease-out; }
+
+/* ============ Hızlı ekle ============ */
+.quick { margin: 10px 0 12px; padding: 10px 12px; background: var(--surface-2); border-radius: var(--r-sm); }
+.quick summary { cursor: pointer; font-weight: 700; font-size: 14px; list-style: none; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.quick summary::-webkit-details-marker { display: none; }
+.quick summary::before { content: "▸"; color: var(--accent); transition: transform .15s; }
+.quick[open] summary::before { transform: rotate(90deg); }
+.quick-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.quick-row .q-lbl { flex: 0 0 100%; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.quick-row input, .quick-row select { height: 36px; padding: 0 10px; background: var(--bg); color: var(--text); border: 1px solid var(--line-2); border-radius: 10px; font: inherit; font-size: 14px; min-width: 0; }
+.quick-row input:focus, .quick-row select:focus { outline: none; border-color: var(--accent); }
+.quick-row #qSteps, .quick-row select { flex: 1; }
+.quick-row .q-num { width: 46px; padding: 0 4px; text-align: center; }
+.quick-row .q-unit { font-size: 12px; color: var(--muted); margin: 0 2px 0 -2px; }
+.quick-row .btn.sm { height: 36px; padding: 0 12px; font-size: 13.5px; margin-left: auto; }
+.quick-row.drinks { margin-top: 12px; }
+.q-drink, .q-undo { height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--surface); color: var(--text); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.q-drink b { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 4px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: var(--bg); font-size: 12px; }
+.q-undo { color: var(--muted); padding: 0 12px; }
+.q-drink:active, .q-undo:active { transform: scale(.96); }
+.q-hint { margin: 10px 0 0; }

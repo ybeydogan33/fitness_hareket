@@ -1578,7 +1578,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     };
   }
   function dayFromEntries(entries, old) {
-    const list = [...entries].sort((a, b) => (a.time || "").localeCompare(b.time || "") || a.ts - b.ts);
+    const list = fixQuickSteps([...entries]).sort((a, b) => (a.time || "").localeCompare(b.time || "") || a.ts - b.ts);
     const foods = list.flatMap((e) => e.foods);
     // Adım: günün toplamıdır, sadece en son yazılan geçerli
     const stepActs = list.flatMap((e) => e.acts.filter((a) => a.steps).map((a) => ({ ...a, ts: e.ts })));
@@ -1589,6 +1589,163 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const burn = base + acts.reduce((s, a) => s + a.kcal, 0);
     return { entries: list, text: list.map((e) => `${e.time} ${e.text}`).join("\n"), foods, acts, intake, base, burn, protein: foods.reduce((s, f) => s + f.protein, 0), deficit: burn - intake, note: "", u: Date.now() };
   }
+  // ---------- Hızlı ekle (Gemini'siz, sabit hesap) ----------
+  // Kayıtta q alanı: "drink:<id>", "steps", "workout", "tread". Hesaplar sadece EK yakımı verir (BMR × 1.2 ayrıca sayılıyor).
+  const DRINKS = [
+    { id: "cay", name: "Çay", unit: "bardak çay (şekersiz)", kcal: 2 },
+    { id: "granul", name: "Granül kahve", unit: "fincan granül kahve (sade)", kcal: 5 },
+    { id: "filtre", name: "Filtre kahve", unit: "kupa filtre kahve (sade)", kcal: 5 },
+  ];
+  const kg = () => +profile.weight || 75;
+  // Adım: dinlenmenin üstüne ~0,00045 kcal × kilo / adım (80 kg → 10.000 adım ≈ 360 kcal)
+  const stepKcal = (steps) => n0(steps * 0.00045 * kg());
+  // Yürüyüş bandı: ACSM denklemi (dinlenme hariç net O2), 1 L O2 ≈ 5 kcal
+  function treadCalc(incline, speed, min) {
+    const S = speed * 1000 / 60, G = incline / 100, run = speed >= 7.5;
+    const vo2 = run ? 0.2 * S + 0.9 * S * G : 0.1 * S + 1.8 * S * G;
+    const stride = ((+profile.height || 175) / 100) * (run ? 0.65 : 0.415);
+    return { kcal: n0(vo2 * kg() / 1000 * 5 * min), steps: n0(S * min / stride) };
+  }
+  // Ağırlık antrenmanı: MET 5 → net (5 − 1) × kilo × saat
+  const workoutKcal = (min) => n0(4 * kg() * min / 60);
+  // Hızlı girilen günlük adımdan, bantta atılan adımları düş (iki kere sayılmasın)
+  function fixQuickSteps(list) {
+    const treadSteps = list.flatMap((e) => e.acts).reduce((s, a) => s + (a.tsteps || 0), 0);
+    return list.map((e) => {
+      if (e.q !== "steps") return e;
+      return { ...e, acts: e.acts.map((a) => {
+        if (!a.steps) return a;
+        const net = Math.max(0, a.steps - treadSteps);
+        return { ...a, kcal: stepKcal(net), name: `Günlük adım (${fmt(a.steps)})${treadSteps ? ` · bant hariç ${fmt(net)}` : ""}` };
+      }) };
+    });
+  }
+  // Seçili tarihte programda hangi antrenman var
+  function workoutOn(k) {
+    const d = new Date(k + "T12:00:00");
+    const idx = (d.getDay() + 6) % 7;
+    const mon = new Date(d); mon.setDate(d.getDate() - idx);
+    const keep = weekOffset;
+    weekOffset = Math.round((new Date(iso(mon) + "T12:00:00") - new Date(iso(monday) + "T12:00:00")) / (7 * 864e5));
+    const w = weekPlan()[idx];
+    weekOffset = keep;
+    return w && !w.rest ? w.title : "";
+  }
+  const workoutTitles = () => [...new Set(PROGRAM.week.filter(Boolean).map((w) => w.title))];
+  // Programdaki "15 eğim, 5 hız" ve "25–30 dk" yazılarından bant varsayılanları
+  function treadDefaults() {
+    const s = PROGRAM.routine.morning || PROGRAM.routine.after || "";
+    const inc = +(s.match(/(\d+(?:[.,]\d+)?)\s*eğim/i) || [])[1]?.replace(",", ".") || 15;
+    const spd = +(s.match(/(\d+(?:[.,]\d+)?)\s*hız/i) || [])[1]?.replace(",", ".") || 5;
+    const min = +(s.match(/(\d+)\s*(?:[–-]\s*\d+\s*)?dk/i) || [])[1] || 25;
+    return { inc, spd, min };
+  }
+  const QUICK_KEY = "fitness-quick-last"; // son girilen bant/antrenman değerleri
+  let quickLast = readJSON(QUICK_KEY) || {};
+  let quickOpen = true;
+  function quickHTML() {
+    const day = entriesOf(calDate);
+    const cnt = (id) => (day.find((e) => e.q === "drink:" + id)?.n || 0);
+    const stepE = day.find((e) => e.q === "steps");
+    const td = { ...treadDefaults(), ...(quickLast.tread || {}) };
+    const planned = workoutOn(calDate);
+    const titles = workoutTitles();
+    const wSel = quickLast.wTitle && !planned ? quickLast.wTitle : planned || titles[0] || "";
+    const tc = treadCalc(td.inc, td.spd, td.min);
+    return `<details class="quick" ${quickOpen ? "open" : ""}>
+      <summary>Hızlı ekle <span class="muted small">Gemini'siz, anında hesaplanır</span></summary>
+      <div class="quick-row drinks">
+        ${DRINKS.map((d) => `<button class="q-drink" data-quick-drink="${d.id}">${esc(d.name)}${cnt(d.id) ? ` <b>${cnt(d.id)}</b>` : ""}</button>`).join("")}
+        ${DRINKS.some((d) => cnt(d.id)) ? `<button class="q-undo" data-quick-undo aria-label="Son içeceği geri al">−1</button>` : ""}
+      </div>
+      <div class="quick-row">
+        <label class="q-lbl">Günlük adım</label>
+        <input id="qSteps" type="number" inputmode="numeric" placeholder="ör. 11000" value="${stepE ? stepE.acts[0]?.steps || "" : ""}">
+        <button class="btn sm" data-quick="steps">${stepE ? "Güncelle" : "Ekle"}</button>
+      </div>
+      <div class="quick-row">
+        <label class="q-lbl">Antrenman</label>
+        <select id="qWork">${titles.map((t) => `<option ${t === wSel ? "selected" : ""}>${esc(t)}</option>`).join("")}<option value="__other">Diğer (ağırlık)</option></select>
+        <input id="qWorkMin" type="number" inputmode="numeric" class="q-num" value="${quickLast.wMin || 50}"><span class="q-unit">dk</span>
+        <button class="btn sm" data-quick="workout">Ekle</button>
+      </div>
+      <div class="quick-row">
+        <label class="q-lbl">Yürüyüş bandı</label>
+        <input id="qInc" type="number" inputmode="decimal" class="q-num" value="${td.inc}"><span class="q-unit">eğim</span>
+        <input id="qSpd" type="number" inputmode="decimal" class="q-num" value="${td.spd}"><span class="q-unit">hız</span>
+        <input id="qMin" type="number" inputmode="numeric" class="q-num" value="${td.min}"><span class="q-unit">dk</span>
+        <button class="btn sm" data-quick="tread">Ekle</button>
+      </div>
+      <p class="muted small q-hint" id="qHint"><span id="qTreadK">Bant: bu değerlerle ~${fmt(tc.kcal)} kcal.</span> ${planned ? `Programda ${calDate === iso(today) ? "bugün" : "bu gün"}: ${esc(planned)}.` : "Programda bu gün antrenman yok."} Bantta atılan adımlar günlük adımdan düşülür.</p>
+    </details>`;
+  }
+  // Hızlı kaydı güne ekle (aynı türdeki eskisinin yerine geçebilir)
+  function addQuick(k, e, replaceQ) {
+    let list = entriesOf(k);
+    const old = replaceQ && list.find((x) => x.q === replaceQ);
+    const time = old ? old.time : k === iso(today) ? hhmmNow() : "—";
+    const full = { id: old ? old.id : Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ts: old && replaceQ !== "steps" ? old.ts : Date.now(), time, note: "", foods: [], acts: [], ...e };
+    list = old ? list.map((x) => (x.id === old.id ? full : x)) : [...list, full];
+    list = list.filter((x) => x.foods.length || x.acts.length);
+    if (list.length) cal[k] = dayFromEntries(list, cal[k]); else delete cal[k];
+    saveCalDay(k);
+    const y = window.scrollY; renderCal(); restoreDrafts(); window.scrollTo(0, y);
+  }
+  function drinkEntry(d, n) {
+    return { q: "drink:" + d.id, n, text: `${n} ${d.unit}`, foods: n ? [{ name: `${n} ${d.unit}`, kcal: d.kcal * n, protein: 0 }] : [] };
+  }
+  const numIn = (id) => +String($("#" + id)?.value || "").replace(",", ".");
+  function handleQuick(t) {
+    const k = calDate;
+    if (t.dataset.quickDrink) {
+      const d = DRINKS.find((x) => x.id === t.dataset.quickDrink);
+      const cur = entriesOf(k).find((e) => e.q === "drink:" + d.id)?.n || 0;
+      quickUndo.push(d.id);
+      addQuick(k, drinkEntry(d, cur + 1), "drink:" + d.id);
+      return true;
+    }
+    if (t.dataset.quickUndo != null) {
+      const day = entriesOf(k);
+      let id;
+      while ((id = quickUndo.pop()) && !day.some((e) => e.q === "drink:" + id && e.n)) { /* bu günde yoksa atla */ }
+      const e = id ? day.find((x) => x.q === "drink:" + id) : [...day].reverse().find((x) => (x.q || "").startsWith("drink:") && x.n);
+      if (!e) return true;
+      const d = DRINKS.find((x) => "drink:" + x.id === e.q);
+      addQuick(k, drinkEntry(d, e.n - 1), e.q);
+      return true;
+    }
+    const kind = t.dataset.quick;
+    if (!kind) return false;
+    if (kind === "steps") {
+      const s = n0(numIn("qSteps"));
+      if (!(s > 0 && s < 100000)) { calMsg("Adım sayısını yaz.", "bad"); return true; }
+      addQuick(k, { q: "steps", text: `Günlük adım ${fmt(s)}`, acts: [{ name: `Günlük adım (${fmt(s)})`, kcal: stepKcal(s), steps: s }] }, "steps");
+      return true;
+    }
+    if (kind === "workout") {
+      const v = $("#qWork").value, title = v === "__other" ? "Ağırlık" : v;
+      const min = n0(numIn("qWorkMin"));
+      if (!(min > 0 && min < 300)) { calMsg("Antrenman süresini dakika olarak yaz.", "bad"); return true; }
+      quickLast.wMin = min; if (v !== "__other") quickLast.wTitle = title;
+      localStorage.setItem(QUICK_KEY, JSON.stringify(quickLast));
+      const name = `${title} antrenmanı ${min} dk`;
+      addQuick(k, { q: "workout", text: name, acts: [{ name, kcal: workoutKcal(min) }] });
+      return true;
+    }
+    if (kind === "tread") {
+      const inc = numIn("qInc"), spd = numIn("qSpd"), min = n0(numIn("qMin"));
+      if (!(inc >= 0 && inc <= 30) || !(spd > 0 && spd <= 25) || !(min > 0 && min < 300)) { calMsg("Eğim (0–30), hız (km/s) ve dakikayı yaz.", "bad"); return true; }
+      quickLast.tread = { inc, spd, min };
+      localStorage.setItem(QUICK_KEY, JSON.stringify(quickLast));
+      const c = treadCalc(inc, spd, min);
+      const name = `Yürüyüş bandı ${min} dk · ${String(inc).replace(".", ",")} eğim · ${String(spd).replace(".", ",")} hız`;
+      addQuick(k, { q: "tread", text: name, acts: [{ name, kcal: c.kcal, tsteps: c.steps }] });
+      return true;
+    }
+    return false;
+  }
+  const quickUndo = [];
+
   // Eski "gün sonu" kayıtlarını tek bir kayda çevir (kaybolmasın)
   function entriesOf(k) {
     const r = cal[k];
@@ -1797,6 +1954,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         <span>Alınan <b>${fmt(r.intake)}</b></span><span>Yakılan <b>${fmt(r.burn)}</b></span>
         <span>${r.deficit >= 0 ? "Açık" : "Fazla"} <b class="${r.deficit >= 0 ? "good" : "bad"}">${fmt(Math.abs(r.deficit))}</b></span>
       </div>` : ""}
+      ${quickHTML()}
       <textarea id="calText" class="chat-input" rows="1" placeholder="${isToday ? "Örn: 10:00 2 yumurta, 1 dilim peynir, çay" : "Örn: Öğlen tavuk döner dürüm ve ayran"}"></textarea>
       <div class="edit-actions">
         <button class="btn primary" id="calGo" ${gemKey() ? "" : "disabled"}>${icon("sparkle")} Ekle</button>
@@ -1894,6 +2052,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     }
     const t = ev.target.closest("button");
     if (!t) return;
+    if (handleQuick(t)) return;
     const sec = $("#view-cal");
     if (t.id === "pSave") {
       const np = { sex: $("#pSex").value, age: +$("#pAge").value, height: +$("#pHeight").value, weight: +String($("#pWeight").value).replace(",", "."), goal: +$("#pGoal").value || 500, gemUrl: profile.gemUrl || "" };
@@ -1996,6 +2155,13 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   });
   $("#view-cal").addEventListener("keydown", (ev) => {
     if (ev.target.id === "calText" && ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); $("#calGo")?.click(); }
+    if (ev.key === "Enter" && ev.target.closest?.(".quick-row")) { ev.preventDefault(); ev.target.closest(".quick-row").querySelector("button")?.click(); }
+  });
+  $("#view-cal").addEventListener("toggle", (ev) => { if (ev.target.classList?.contains("quick")) quickOpen = ev.target.open; }, true);
+  $("#view-cal").addEventListener("input", (ev) => {
+    if (!["qInc", "qSpd", "qMin"].includes(ev.target.id)) return;
+    const c = treadCalc(numIn("qInc"), numIn("qSpd"), numIn("qMin"));
+    const h = $("#qTreadK"); if (h) h.textContent = `Bant: bu değerlerle ~${fmt(c.kcal)} kcal.`;
   });
   $("#view-cal").addEventListener("change", async (ev) => {
     if (ev.target.id === "calDate" && ev.target.value) { calDate = ev.target.value > iso(today) ? iso(today) : ev.target.value; previewDay = null; renderCal(); }
