@@ -660,7 +660,7 @@ span.muted .linkbtn { display: inline; padding: 0; font-size: inherit; }
 .quick-row input, .quick-row select { height: 36px; padding: 0 10px; background: var(--bg); color: var(--text); border: 1px solid var(--line-2); border-radius: 10px; font: inherit; font-size: 14px; min-width: 0; }
 .quick-row input:focus, .quick-row select:focus { outline: none; border-color: var(--accent); }
 .quick-row #qSteps, .quick-row select { flex: 1; }
-.quick-row .q-num { width: 46px; padding: 0 4px; text-align: center; }
+.quick-row .q-num { width: 42px; padding: 0 4px; text-align: center; }
 .quick-row .q-unit { font-size: 12px; color: var(--muted); margin: 0 2px 0 -2px; }
 .quick-row .btn.sm { height: 36px; padding: 0 12px; font-size: 13.5px; margin-left: auto; }
 .quick-row.drinks { margin-top: 12px; }
@@ -669,3 +669,12 @@ span.muted .linkbtn { display: inline; padding: 0; font-size: inherit; }
 .q-undo { color: var(--muted); padding: 0 12px; }
 .q-drink:active, .q-undo:active { transform: scale(.96); }
 .q-hint { margin: 10px 0 0; }
+
+/* ============ Yazarak ekle (Gemini) ============ */
+.ai-box { margin: 4px 0 0; padding: 12px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface-2); }
+.ai-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.ai-head .i { width: 16px; height: 16px; color: var(--accent); }
+.ai-sub { margin: 4px 0 0; }
+.ai-box .chat-input { margin-top: 10px; }
+.ai-box .ai-go { margin-top: 8px; }
+.day-del { margin-top: 10px; background: none; color: var(--muted); font-size: 13px; }

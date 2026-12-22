@@ -1606,8 +1606,17 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const stride = ((+profile.height || 175) / 100) * (run ? 0.65 : 0.415);
     return { kcal: n0(vo2 * kg() / 1000 * 5 * min), steps: n0(S * min / stride) };
   }
-  // Ağırlık antrenmanı: MET 5 → net (5 − 1) × kilo × saat
-  const workoutKcal = (min) => n0(4 * kg() * min / 60);
+  // Ağırlık antrenmanı: sadece hareket sayısı girilir, her hareket ortalama 3 set × 12 tekrar sayılır.
+  // Set içi tekrar başına ~3,5 sn, net ~0,09 kcal × kilo / dk; setler arası 75 sn dinlenme,
+  // net ~0,02 kcal × kilo / dk; üstüne %10 antrenman sonrası yakım (EPOC).
+  const SETS = 3, REPS = 12, REST_SEC = 75;
+  function workoutCalc(ex) {
+    const sets = ex * SETS;
+    const work = sets * REPS * 3.5 / 60, rst = Math.max(0, sets - 1) * REST_SEC / 60;
+    return { kcal: n0((work * 0.09 + rst * 0.02) * kg() * 1.1), min: n0(work + rst), sets };
+  }
+  const workoutCount = () => quickLast.wN || 6;
+  const workoutHint = (c) => `Antrenman: ${c.sets} set (hareket başı ${SETS}×${REPS}) · ~${c.min} dk · ~${fmt(c.kcal)} kcal.`;
   // Hızlı girilen günlük adımdan, bantta atılan adımları düş (iki kere sayılmasın)
   function fixQuickSteps(list) {
     const treadSteps = list.flatMap((e) => e.acts).reduce((s, a) => s + (a.tsteps || 0), 0);
@@ -1652,6 +1661,8 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const titles = workoutTitles();
     const wSel = quickLast.wTitle && !planned ? quickLast.wTitle : planned || titles[0] || "";
     const tc = treadCalc(td.inc, td.spd, td.min);
+    const wEx = workoutCount();
+    const wc = workoutCalc(wEx);
     return `<details class="quick" ${quickOpen ? "open" : ""}>
       <summary>Hızlı ekle <span class="muted small">Gemini'siz, anında hesaplanır</span></summary>
       <div class="quick-row drinks">
@@ -1666,7 +1677,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       <div class="quick-row">
         <label class="q-lbl">Antrenman</label>
         <select id="qWork">${titles.map((t) => `<option ${t === wSel ? "selected" : ""}>${esc(t)}</option>`).join("")}<option value="__other">Diğer (ağırlık)</option></select>
-        <input id="qWorkMin" type="number" inputmode="numeric" class="q-num" value="${quickLast.wMin || 50}"><span class="q-unit">dk</span>
+        <input id="qEx" type="number" inputmode="numeric" class="q-num" value="${wEx}"><span class="q-unit">hareket</span>
         <button class="btn sm" data-quick="workout">Ekle</button>
       </div>
       <div class="quick-row">
@@ -1676,7 +1687,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         <input id="qMin" type="number" inputmode="numeric" class="q-num" value="${td.min}"><span class="q-unit">dk</span>
         <button class="btn sm" data-quick="tread">Ekle</button>
       </div>
-      <p class="muted small q-hint" id="qHint"><span id="qTreadK">Bant: bu değerlerle ~${fmt(tc.kcal)} kcal.</span> ${planned ? `Programda ${calDate === iso(today) ? "bugün" : "bu gün"}: ${esc(planned)}.` : "Programda bu gün antrenman yok."} Bantta atılan adımlar günlük adımdan düşülür.</p>
+      <p class="muted small q-hint" id="qHint"><span id="qWorkK">${workoutHint(wc)}</span> <span id="qTreadK">Bant: bu değerlerle ~${fmt(tc.kcal)} kcal.</span> ${planned ? `Programda ${calDate === iso(today) ? "bugün" : "bu gün"}: ${esc(planned)}.` : "Programda bu gün antrenman yok."} Bantta atılan adımlar günlük adımdan düşülür.</p>
     </details>`;
   }
   // Hızlı kaydı güne ekle (aynı türdeki eskisinin yerine geçebilir)
@@ -1724,12 +1735,14 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     }
     if (kind === "workout") {
       const v = $("#qWork").value, title = v === "__other" ? "Ağırlık" : v;
-      const min = n0(numIn("qWorkMin"));
-      if (!(min > 0 && min < 300)) { calMsg("Antrenman süresini dakika olarak yaz.", "bad"); return true; }
-      quickLast.wMin = min; if (v !== "__other") quickLast.wTitle = title;
+      const ex = n0(numIn("qEx"));
+      if (!(ex > 0 && ex <= 20)) { calMsg("Kaç hareket yaptığını yaz.", "bad"); return true; }
+      quickLast.wN = ex;
+      if (v !== "__other") quickLast.wTitle = title;
       localStorage.setItem(QUICK_KEY, JSON.stringify(quickLast));
-      const name = `${title} antrenmanı ${min} dk`;
-      addQuick(k, { q: "workout", text: name, acts: [{ name, kcal: workoutKcal(min) }] });
+      const c = workoutCalc(ex);
+      const name = `${title} antrenmanı · ${ex} hareket × ${SETS}×${REPS} (~${c.min} dk)`;
+      addQuick(k, { q: "workout", text: name, acts: [{ name, kcal: c.kcal }] });
       return true;
     }
     if (kind === "tread") {
@@ -1955,14 +1968,16 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         <span>${r.deficit >= 0 ? "Açık" : "Fazla"} <b class="${r.deficit >= 0 ? "good" : "bad"}">${fmt(Math.abs(r.deficit))}</b></span>
       </div>` : ""}
       ${quickHTML()}
-      <textarea id="calText" class="chat-input" rows="1" placeholder="${isToday ? "Örn: 10:00 2 yumurta, 1 dilim peynir, çay" : "Örn: Öğlen tavuk döner dürüm ve ayran"}"></textarea>
-      <div class="edit-actions">
-        <button class="btn primary" id="calGo" ${gemKey() ? "" : "disabled"}>${icon("sparkle")} Ekle</button>
-        ${r ? `<button class="btn" id="calDel">${icon("trash")} Günün kaydını sil</button>` : ""}
+      <div class="ai-box">
+        <div class="ai-head">${icon("sparkle")}<b>Yazarak ekle</b><span class="muted small">Gemini hesaplar</span></div>
+        <p class="muted small ai-sub">Yediğin, içtiğin ya da yaptığın her şeyi düz yazıyla yaz; kalemlere ayırıp kalorisini hesaplar. Saat yazmazsan şu anki saat kullanılır.</p>
+        <textarea id="calText" class="chat-input" rows="2" placeholder="${isToday ? "Örn: 10:00 2 yumurta, 1 dilim peynir, 5 zeytin" : "Örn: Öğlen tavuk döner dürüm ve ayran"}"></textarea>
+        <button class="btn primary block ai-go" id="calGo" ${gemKey() ? "" : "disabled"}>${icon("sparkle")} Gemini ile hesapla ve ekle</button>
+        <div id="calMsg" class="small" style="margin-top:8px">${!gemKey() ? noKeyHint() : ""}</div>
+        ${modelSelectHTML("entry")}
+        <div class="usage-line small muted"></div>
       </div>
-      <div id="calMsg" class="small" style="margin-top:8px">${!gemKey() ? noKeyHint() : ""}</div>
-      ${modelSelectHTML("entry")}
-      <div class="usage-line small muted"></div>`;
+      ${r ? `<button class="btn block day-del" id="calDel">${icon("trash")} Günün kaydını sil</button>` : ""}`;
   }
 
   function renderCal() {
@@ -2159,6 +2174,10 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   });
   $("#view-cal").addEventListener("toggle", (ev) => { if (ev.target.classList?.contains("quick")) quickOpen = ev.target.open; }, true);
   $("#view-cal").addEventListener("input", (ev) => {
+    if (ev.target.id === "qEx") {
+      const h = $("#qWorkK"); if (h) h.textContent = workoutHint(workoutCalc(n0(numIn("qEx"))));
+      return;
+    }
     if (!["qInc", "qSpd", "qMin"].includes(ev.target.id)) return;
     const c = treadCalc(numIn("qInc"), numIn("qSpd"), numIn("qMin"));
     const h = $("#qTreadK"); if (h) h.textContent = `Bant: bu değerlerle ~${fmt(c.kcal)} kcal.`;
