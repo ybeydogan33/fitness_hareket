@@ -931,7 +931,7 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
 Görevin yeni notu kalemlere ayırmak:
 1) Yediği/içtiği her şey ayrı kalem: name (miktarıyla, ör. "2 haşlanmış yumurta"), kcal, protein. Türkiye'deki tipik porsiyonlara göre makul tahmin; miktar yoksa orta porsiyon. Yağ, şeker, sos gibi gizli kalorileri unutma.
 2) Hareketler ayrı kalem: name, kcal = kullanıcının kilosuna göre MET mantığıyla SADECE EK yakım (dinlenme metabolizması ayrıca hesaplanıyor, ekleme).
-3) Notta günün TOPLAM adım sayısı geçiyorsa ("adımım 11.000 oldu", "bugün 9000 adım") onu {"name":"Günlük adım (N)","kcal":...,"steps":N} olarak yaz: bu, günün önceki adım kaydının yerine geçer. Önceki kayıtlarda ayrıca yazılmış yürüyüşler varsa adım kalorisinden o yürüyüşlerin payını düş, iki kere sayma.
+3) Notta günün TOPLAM adım sayısı geçiyorsa ("adımım 11.000 oldu", "bugün 9000 adım") onu {"name":"Günlük adım (N)","kcal":...,"steps":N} olarak yaz: bu, günün önceki adım kaydının yerine geçer. Yürüyüş bandı kayıtlarını adımdan DÜŞME: kullanıcı bantta telefon taşımıyor, günlük adım bant dışıdır. Sadece dışarıda yapılıp ayrıca yazılmış yürüyüşler varsa (telefon onları da saydığı için) o yürüyüşlerin payını adım kalorisinden düş, iki kere sayma.
 4) Notta saat geçiyorsa ("8'de", "saat 10:30", "öğlen 1'de") time alanına "08:00" biçiminde yaz; geçmiyorsa null.
 5) Önceki kayıtlarda zaten yazılmış bir şeyi tekrar yazıyorsa ve aynı şey olduğu açıksa tekrar sayma, note'ta belirt.
 6) Not yemek ya da hareket içermiyorsa (soru, sohbet) diziler boş kalsın; note'ta kısaca "Bunu Sohbet'e sorabilirsin" de.
@@ -1617,16 +1617,12 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   }
   const workoutCount = () => quickLast.wN || 6;
   const workoutHint = (c) => `Antrenman: ${c.sets} set (hareket başı ${SETS}×${REPS}) · ~${c.min} dk · ~${fmt(c.kcal)} kcal.`;
-  // Hızlı girilen günlük adımdan, bantta atılan adımları düş (iki kere sayılmasın)
+  // Günlük adım bant dışıdır (bantta telefon taşınmıyor): banttan düşülmez.
+  // Önceki sürümün "bant hariç" düşülmüş kayıtlarını da tam adımla yeniden hesaplar.
   function fixQuickSteps(list) {
-    const treadSteps = list.flatMap((e) => e.acts).reduce((s, a) => s + (a.tsteps || 0), 0);
     return list.map((e) => {
       if (e.q !== "steps") return e;
-      return { ...e, acts: e.acts.map((a) => {
-        if (!a.steps) return a;
-        const net = Math.max(0, a.steps - treadSteps);
-        return { ...a, kcal: stepKcal(net), name: `Günlük adım (${fmt(a.steps)})${treadSteps ? ` · bant hariç ${fmt(net)}` : ""}` };
-      }) };
+      return { ...e, acts: e.acts.map((a) => (a.steps ? { ...a, kcal: stepKcal(a.steps), name: `Günlük adım (${fmt(a.steps)})` } : a)) };
     });
   }
   // Seçili tarihte programda hangi antrenman var
@@ -1690,7 +1686,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         <input id="qMin" type="number" inputmode="numeric" class="q-num" value="${td.min}"><span class="q-unit">dk</span>
         <button class="btn sm" data-quick="tread">+ Ekle</button>
       </div>
-      <p class="muted small q-hint" id="qHint"><span id="qWorkK">${workoutHint(wc)}</span> <span id="qTreadK">Bant: bu değerlerle ~${fmt(tc.kcal)} kcal.</span> ${planned ? `Programda ${calDate === iso(today) ? "bugün" : "bu gün"}: ${esc(planned)}.` : "Programda bu gün antrenman yok."} Bantta atılan adımlar günlük adımdan düşülür.</p>
+      <p class="muted small q-hint" id="qHint"><span id="qWorkK">${workoutHint(wc)}</span> <span id="qTreadK">Bant: bu değerlerle ~${fmt(tc.kcal)} kcal.</span> ${planned ? `Programda ${calDate === iso(today) ? "bugün" : "bu gün"}: ${esc(planned)}.` : "Programda bu gün antrenman yok."} Günlük adım bant dışı sayılır, bant ayrıca eklenir.</p>
     </details>`;
   }
   // Hızlı kaydı güne ekle (aynı türdeki eskisinin yerine geçebilir)
@@ -1724,7 +1720,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   function treadEntry(inc, spd, min) {
     const c = treadCalc(inc, spd, min);
     const name = `Yürüyüş bandı ${min} dk · ${dec(inc)} eğim · ${dec(spd)} hız`;
-    return { q: "tread", p: { inc, spd, min }, text: name, acts: [{ name, kcal: c.kcal, tsteps: c.steps }] };
+    return { q: "tread", p: { inc, spd, min }, text: name, acts: [{ name, kcal: c.kcal }] };
   }
   // Hızlı kaydın değerleri (eski kayıtlarda yazıdan çıkarılır)
   function quickParams(e) {
@@ -2040,6 +2036,14 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   }
 
   function renderCal() {
+    // Eski "bant hariç" düşülmüş adım kayıtlarını bir kerelik tam adımla yeniden hesapla
+    for (const k of [calDate, previewKey()]) {
+      const r = cal[k];
+      if (r && Array.isArray(r.entries) && r.entries.some((e) => e.q === "steps" && e.acts.some((a) => /bant hariç/.test(a.name)))) {
+        cal[k] = dayFromEntries(r.entries, r);
+        saveCalDay(k);
+      }
+    }
     const sec = $("#view-cal");
     const p = profile;
     const day = cal[calDate];
