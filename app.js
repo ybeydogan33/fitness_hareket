@@ -1954,16 +1954,12 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         <button class="icon-btn" data-entry-del="${esc(e.id)}" aria-label="Kaydı sil">${icon("x")}</button></div>
     </div>`;
   }
+  // Kayıtlar ve toplam alttaki sonuç kartında; burada sadece hesaplanmakta olan notlar görünür
   function dayCardHTML() {
-    const entries = entriesOf(calDate);
     const r = cal[calDate];
     const isToday = calDate === iso(today);
     return `<h2>${isToday ? "Bugünkü kalori" : esc(dayLabel(calDate)) + " kalorisi"}</h2>
-      ${(() => { const pend = pendingQ.filter((x) => x.k === calDate && (!x.replace || x.err)); return entries.length || pend.length ? `<div class="entries">${entries.map(entryHTML).join("")}${pend.map(pendingHTML).join("")}</div>` : `<p class="muted small chat-empty">${isToday ? "Bugün için henüz kayıt yok." : "Bu gün için kayıt yok."}</p>`; })()}
-      ${r ? `<div class="day-total">
-        <span>Alınan <b>${fmt(r.intake)}</b></span><span>Yakılan <b>${fmt(r.burn)}</b></span>
-        <span>${r.deficit >= 0 ? "Açık" : "Fazla"} <b class="${r.deficit >= 0 ? "good" : "bad"}">${fmt(Math.abs(r.deficit))}</b></span>
-      </div>` : ""}
+      ${(() => { const pend = pendingQ.filter((x) => x.k === calDate); return pend.length ? `<div class="entries">${pend.map(pendingHTML).join("")}</div>` : ""; })()}
       <div class="ai-box">
         <div class="ai-head">${icon("sparkle")}<b>Yazarak ekle</b><span class="muted small">Gemini hesaplar</span></div>
         <p class="muted small ai-sub">Yediğin, içtiğin ya da yaptığın her şeyi düz yazıyla yaz; kalemlere ayırıp kalorisini hesaplar. Saat yazmazsan şu anki saat kullanılır.</p>
