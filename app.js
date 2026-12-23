@@ -2494,6 +2494,27 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     for (const id of DRAFT_IDS) { const el = $("#" + id); if (el && !el.value && drafts[id]) el.value = drafts[id]; if (el && el.value) autoGrow(el); }
   }
 
+  // ---------- Açık / koyu mod ----------
+  const THEME_KEY = "fitness-theme";
+  function applyTheme(t) {
+    document.documentElement.dataset.theme = t;
+    document.querySelector('meta[name="theme-color"]').content = t === "dark" ? "#000000" : "#f2f2f7";
+    const b = $("#themeBtn");
+    b.innerHTML = icon(t === "dark" ? "sun" : "moon");
+    b.setAttribute("aria-label", t === "dark" ? "Açık moda geç" : "Koyu moda geç");
+  }
+  applyTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+  $("#themeBtn").addEventListener("click", () => {
+    const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    try { localStorage.setItem(THEME_KEY, t); } catch {}
+    applyTheme(t);
+  });
+  // Elle seçilmediyse telefonun ayarı değişince takip et
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
+    let saved = null; try { saved = localStorage.getItem(THEME_KEY); } catch {}
+    if (!saved) applyTheme(e.matches ? "dark" : "light");
+  });
+
   // ---------- Views ----------
   const VIEWS = { plan: "Antrenman", cal: "Kalori", chat: "Sohbet", edit: "Programı düzenle", settings: "Ayarlar" };
   function showView(v) {

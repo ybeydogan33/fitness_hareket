@@ -36,19 +36,22 @@ $h = function ($s) { return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'); 
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b0c0f">
+  <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
   <meta name="robots" content="noindex">
   <title>Giriş · Antrenman Takip</title>
   <style>
-    :root { --bg:#0b0c0f; --surface:#15171c; --surface-2:#1d2027; --line:rgba(255,255,255,.08); --line-2:rgba(255,255,255,.14); --text:#f3f5f8; --muted:#8d95a3; --accent:#c8f54a; --accent-ink:#12160a; --danger:#ff7a7a; }
+    :root { color-scheme: light dark; --bg:#f2f2f7; --surface:#fff; --surface-2:#fff; --line:transparent; --line-2:transparent; --text:#000; --muted:rgba(60,60,67,.6); --accent:#007aff; --accent-ink:#fff; --danger:#ff3b30; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#000; --surface:#1c1c1e; --surface-2:#2c2c2e; --text:#fff; --muted:rgba(235,235,245,.6); --accent:#0a84ff; --danger:#ff453a; } }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
     body { font: 16px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased;
       display: grid; place-items: center; padding: 24px 18px calc(24px + env(safe-area-inset-bottom)); }
     .box { width: 100%; max-width: 380px; }
-    .logo { width: 56px; height: 56px; border-radius: 16px; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; margin-bottom: 20px; }
+    .logo { width: 60px; height: 60px; border-radius: 14px; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; margin-bottom: 20px; }
     .logo svg { width: 30px; height: 30px; }
-    h1 { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -.02em; }
+    h1 { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -.02em; }
     .sub { margin: 6px 0 28px; color: var(--muted); font-size: 15px; }
     form { display: grid; gap: 18px; }
     label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
@@ -57,13 +60,13 @@ $h = function ($s) { return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'); 
     input[type=text]:focus, input[type=password]:focus { border-color: var(--accent); background: var(--surface-2); }
     .pw { position: relative; }
     .pw input { padding-right: 64px; }
-    .pw button { position: absolute; right: 8px; top: 8px; height: 36px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .pw button { position: absolute; right: 8px; top: 8px; height: 36px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: var(--accent); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
     .remember { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; cursor: pointer; color: var(--text); font-size: 15px; font-weight: 500; }
     .remember input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); flex: none; }
     .remember small { display: block; color: var(--muted); font-size: 12.5px; font-weight: 400; }
-    button.go { height: 54px; margin-top: 4px; border: 0; border-radius: 14px; background: var(--accent); color: var(--accent-ink); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
-    button.go:active { transform: scale(.98); }
-    .err { padding: 12px 14px; border-radius: 12px; background: rgba(255,122,122,.1); border: 1px solid rgba(255,122,122,.35); color: var(--danger); font-size: 14px; }
+    button.go { height: 54px; margin-top: 4px; border: 0; border-radius: 14px; background: var(--accent); color: var(--accent-ink); font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; }
+    button.go:active { opacity: .7; }
+    .err { padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); font-size: 14px; }
     .note { color: var(--muted); font-size: 14px; }
   </style>
 </head>
