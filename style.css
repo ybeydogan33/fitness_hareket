@@ -806,3 +806,29 @@ body { padding-bottom: calc(108px + env(safe-area-inset-bottom)); }
 /* Günün kartı: başlık daha güçlü, istatistikler net */
 .hero h2 { font-size: 28px; letter-spacing: -.03em; }
 .stats span { font-weight: 500; }
+
+/* ============ Telefon detayları ============ */
+/* Alt menü kaydırınca gizlenir (app.js: nav-hidden), yazarken de gizli (typing) */
+.tabbar { transition: transform .32s cubic-bezier(.32, .72, 0, 1), opacity .2s ease-out; }
+body.nav-hidden .tabbar, body.typing .tabbar { transform: translateY(calc(100% + 16px + env(safe-area-inset-bottom))); opacity: 0; pointer-events: none; }
+
+/* Tema düğmesi: iOS başlık düğmesi gibi; arka plansız, mavi simge, üst satırla hizalı */
+.theme-btn {
+  top: calc(6px + env(safe-area-inset-top)); right: 8px; width: 44px; height: 44px;
+  background: none !important; box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  color: var(--accent);
+}
+.theme-btn .i { width: 22px; height: 22px; stroke-width: 2; }
+.theme-btn:active { opacity: .5; transform: none; }
+
+/* Set sayıları ikiye bölünmesin ("10–" / "12") */
+.nowrap { white-space: nowrap; }
+
+/* Çay/kahve sayaçları: iOS ayarlarındaki gibi satır satır; ad solda, sayaç sağda */
+#dayCard .quick-row.drinks { display: grid; gap: 0; margin-top: 8px; }
+#dayCard .q-drink { display: flex; align-items: center; height: 48px; padding: 0; border-radius: 0; background: none !important; border-top: .5px solid var(--line-2); }
+#dayCard .q-drink:first-child { border-top: 0; }
+#dayCard .q-drink .q-name { order: -1; flex: 1; padding: 0 4px; font-size: 16px; font-weight: 500; }
+#dayCard .q-drink .q-step { background: var(--fill); width: 36px; height: 36px; font-size: 20px; }
+#dayCard .q-drink .q-step + .q-name + .q-step, #dayCard .q-drink .q-step:last-child { margin-left: 8px; }
+#dayCard .q-drink.on .q-name b { background: var(--accent); color: #fff; }

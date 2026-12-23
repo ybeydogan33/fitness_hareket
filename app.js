@@ -644,7 +644,7 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
         const id = imgFor(ex.en, draftImgs);
         return `<div class="prev-row">
           ${id ? `<img class="thumb" src="${imgSrc(id, 0)}" alt="" loading="lazy">` : `<div class="thumb none">?</div>`}
-          <span class="grow"><b>${esc(ex.tr)}</b><br><span class="muted small">${esc(ex.en)} · ${ex.sets} × ${esc(ex.reps)}</span></span>
+          <span class="grow"><b>${esc(ex.tr)}</b><br><span class="muted small">${esc(ex.en)} · <span class="nowrap">${ex.sets} × ${esc(ex.reps)}</span></span></span>
           <button class="linkbtn" data-pick="${esc(ex.en)}">görsel</button>
         </div>
         ${pickFor === ex.en ? pickerHTML(ex.en) : ""}`;
@@ -2543,8 +2543,23 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
 
   // ---------- Views ----------
   const VIEWS = { plan: "Antrenman", cal: "Kalori", chat: "Sohbet", edit: "Programı düzenle", settings: "Ayarlar" };
+  // Alt menü: aşağı kaydırınca gizlenir, yukarı kaydırınca ya da sayfa sonunda geri gelir; yazarken (klavye açıkken) gizli
+  let lastY = window.scrollY, navHidden = false;
+  const setNav = (h) => { if (h !== navHidden) { navHidden = h; document.body.classList.toggle("nav-hidden", h); } };
+  window.addEventListener("scroll", () => {
+    const y = window.scrollY, dy = y - lastY;
+    if (Math.abs(dy) < 10) return;
+    const atEnd = window.innerHeight + y >= document.documentElement.scrollHeight - 40;
+    setNav(dy > 0 && y > 80 && !atEnd);
+    lastY = y;
+  }, { passive: true });
+  const isField = (el) => el && el.matches?.("input:not([type=checkbox]):not([type=radio]), textarea, select");
+  document.addEventListener("focusin", (e) => { if (isField(e.target)) document.body.classList.add("typing"); });
+  document.addEventListener("focusout", (e) => { if (isField(e.target)) document.body.classList.remove("typing"); });
+
   function showView(v) {
     view = v;
+    setNav(false);
     document.querySelectorAll(".tabbar button").forEach((b) => b.classList.toggle("active", b.dataset.view === v));
     Object.keys(VIEWS).forEach((k) => ($("#view-" + k).hidden = k !== v));
     document.body.dataset.view = v;
