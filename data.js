@@ -24,13 +24,13 @@ Kabloda Arka Kol İtiş | Cable Tricep Pushdown | 3x12–15 | Dirsekleri sabit t
 Makinede Arka Kol (Dips Makinesi) | Dip Machine | 3x12–15 | Oturup tutamaçları kollarını tam düzeltene kadar aşağı it, yavaşça geri gel.
 Halat Arka Kol İtiş | Rope Pushdown | 3x12–15 | Halatı aşağı bastır, en altta uçları iki yana aç.
 
-# Çarşamba, Pazar: Omuz ve Karın (Diz Dostu)
+# Çarşamba, Pazar: Omuz ve Bacak (Diz Dostu)
 Oturarak Omuz İtiş | Dumbbell / Machine Shoulder Press | 4x10–12 | Dik sehpada dambılları ya da makinede tutamaçları baş üzerine it.
 Omuz Yana Açış | Dumbbell / Cable Lateral Raise | 4x12–15 | Dambılları ya da kabloyu yanlara omuz hizasına kaldır.
-Arka Omuz Açış | Reverse Pec Deck / Face Pull | 3x12–15 | Kelebek makinesine ters oturup kolları geriye aç. Ya da kablo halatını göz hizana doğru çek.
 Dambıl Omuz Silkme | Dumbbell Shrugs | 3x12–15 | Dambıllar yanında, kolları bükmeden omuzlarını kulaklarına doğru kaldır.
-Makinede Karın Bükme | Ab Crunch Machine | 3x15 | Karın makinesine otur, tutamaçları tutup gövdeni öne doğru kıvır. Kollarınla değil karnınla çek.
-Plank | Plank | 3x30–45 sn | Dirsekler omuz altında, vücut düz bir çizgi; kalçanı düşürme, karnını sık. Zorlanırsan dizlerini yere koy.
+Oturarak Ön Bacak | Leg Extension | 3x12–15 | Makineye otur, silindiri ayak bileğinin önüne al, bacaklarını yukarı kaldırıp yavaşça indir. Hafif ağırlık; en üstte dizi kilitleme, dizde ağrı ya da tıklama olursa hareketi kısalt.
+Yatarak Arka Bacak | Lying Leg Curl | 3x12–15 | Yüzüstü uzan, silindiri topuklarına doğru bük. Hafif ağırlık; silindiri kalçana kadar getirme, yarı yolda dur (dizin çok bükülünce menisküs sıkışır).
+Makinede Dış Kalça Açış | Hip Abduction | 3x15 | Makineye otur, dizlerini pedlerle dışa doğru aç, yavaşça kapat. Hafif ağırlık.
 `;
 
 // Elle seçilmiş görseller (İngilizce ad → img klasörü). Burada olmayanlar otomatik eşleştirilir.
@@ -77,6 +77,7 @@ const IMG_MAP = {
   "incline dumbbell curl": "Incline_Dumbbell_Curl",
   "dumbbell romanian deadlift": "Romanian_Deadlift",
   "hip thrust": "Barbell_Hip_Thrust",
+  "leg extension": "Leg_Extensions",
   "lying leg curl": "Lying_Leg_Curls",
   "seated leg curl": "Seated_Leg_Curl",
   "hip abduction": "Thigh_Abductor",
@@ -87,6 +88,7 @@ const IMG_MAP = {
   "russian twist": "Russian_Twist",
   "cable pull-through": "Pull_Through",
   "single-leg glute bridge": "Single_Leg_Glute_Bridge",
+  "glute bridge": "Barbell_Glute_Bridge",
 };
 
 // Programın kaydedildiği GitHub deposu
@@ -124,5 +126,11 @@ const TARGETS = {
   "face pull": { mus: "rd|mb,tr", m: "Arka omuz · sırtın üstü", f: "Omuzların arkasında.", w: "Kollar yanıyorsa ağırlığı azalt, dirsekleri yukarıda tut." },
   "dumbbell shrugs": { mus: "tr|", m: "Trapez (boyun ile omuz arası)", f: "Boynunla omzun arasındaki kasta, en üstte 1 sn bekle.", w: "Omuzlarını döndürme, sadece yukarı-aşağı." },
   "ab crunch machine": { mus: "ab|ob", m: "Karın (ön, özellikle üst kısım)", f: "Karnının ön tarafında, göğsün altından göbeğe kadar.", w: "Kollar ya da boyun yanıyorsa ağırlığı azalt; kendini kollarınla değil karnını büzerek çek." },
+  "glute bridge": { mus: "gl|ha,lb", m: "Kalça · arka bacak", f: "Kalçanda, en üstte sıkınca.", w: "Belin yanıyorsa belini fazla kavisleme; arka bacak kramp girerse ayakları kalçana biraz yaklaştır." },
+  "hip abduction": { mus: "abd|gl", m: "Dış kalça (kalçanın yanı)", f: "Kalçanın dış yanında.", w: "Dizinde ağrı olursa ağırlığı azalt ve açıklığı kısalt." },
+  "hip adduction": { mus: "ad|", m: "İç bacak (uyluğun iç tarafı)", f: "Uyluğunun iç tarafında.", w: "Dizinin iç tarafında ağrı olursa hareketi bırak ya da ağırlığı çok azalt." },
+  "cable pull-through": { mus: "gl,ha|lb", m: "Kalça · arka bacak", f: "Kalçanda ve uyluğun arkasında, doğrulurken.", w: "Belinde hissedersen sırtını düz tut, hareketi kollarla değil kalçayla yap." },
+  "leg extension": { mus: "qu|", m: "Ön bacak (uyluğun önü)", f: "Uyluğunun ön tarafında, dizin üstünde.", w: "Dizinin içinde ağrı ya da tıklama hissedersen ağırlığı azalt, hareketi kısalt ya da bırak." },
+  "lying leg curl": { mus: "ha|ca", m: "Arka bacak (uyluğun arkası)", f: "Uyluğunun arkasında.", w: "Dizinin arkasında ağrı olursa daha az bük; silindiri kalçana kadar getirme." },
   "plank": { mus: "ab|ob,lb", m: "Karın · bel · tüm gövde", f: "Karnın tamamında, titreme normal.", w: "Bel ağrırsa kalçan düşmüştür: kalçanı biraz kaldır, karnını sık; gerekirse dizleri yere koy." },
 };

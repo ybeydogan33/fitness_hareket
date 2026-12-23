@@ -154,7 +154,8 @@
   }
   async function loadRemote() {
     let p = null;
-    try { // API: anında güncel (GitHub Pages ~1 dk gecikmeli)
+    const local = ["localhost", "127.0.0.1"].includes(location.hostname); // localde yerel program.json okunur
+    if (!local) try { // API: anında güncel (GitHub Pages ~1 dk gecikmeli)
       const r = await fetch(API + "?ref=main", { cache: "no-store", headers: { Accept: "application/vnd.github.raw+json" } });
       if (r.ok) p = await r.json();
     } catch {}
