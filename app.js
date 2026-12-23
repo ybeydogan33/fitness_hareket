@@ -613,7 +613,7 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
       <p class="small"><span class="good">● Bağlı.</span> Kaydet'e basınca program GitHub'daki <code>${PROGRAM_FILE}</code> dosyasına yazılır; telefonun önbelleği silinse de kaybolmaz.</p>
       <button class="btn" id="ghOff">Bağlantıyı kaldır (tüm cihazlardan)</button>` : `
       <h2>GitHub bağlantısı</h2>
-      <p class="small">Programın GitHub'a kaydedilmesi için <b>bir kere</b> anahtar gir. Anahtar senin sunucunda saklanır: bir kere girmen yeter, telefonda ve bilgisayarda çalışır.</p>
+      <p class="muted small">Programın GitHub'a kaydedilmesi için <b>bir kere</b> anahtar gir. Anahtar senin sunucunda saklanır: bir kere girmen yeter, telefonda ve bilgisayarda çalışır.</p>
       <ol class="rules small">
         <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Buraya tıkla</a>, GitHub'a giriş yap.</li>
         <li><b>Token name</b>: "Antrenman". <b>Expiration</b>: "No expiration" (ya da en uzun süre).</li>

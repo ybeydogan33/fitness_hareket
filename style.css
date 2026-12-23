@@ -832,3 +832,30 @@ body.nav-hidden .tabbar, body.typing .tabbar { transform: translateY(calc(100% +
 #dayCard .q-drink .q-step { background: var(--fill); width: 36px; height: 36px; font-size: 20px; }
 #dayCard .q-drink .q-step + .q-name + .q-step, #dayCard .q-drink .q-step:last-child { margin-left: 8px; }
 #dayCard .q-drink.on .q-name b { background: var(--accent); color: #fff; }
+
+/* ============ Bütün uygulama: son rötuşlar ============ */
+/* Silme / çıkış düğmeleri iOS'taki gibi kırmızı */
+#gemOff, #ghOff, #lgOutAll, #lgOut, .day-del { color: var(--danger) !important; }
+
+/* Açılır başlıklar tek tip: başlık solda, ok sağda, açılınca döner */
+details > summary { list-style: none; cursor: pointer; }
+details > summary::-webkit-details-marker { display: none; }
+.manual-edit > summary, .tmpl > summary, .howto > summary, .gem-chat-link > summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px;
+  color: var(--text); font-weight: 600; font-size: 17px;
+}
+.manual-edit > summary::before, .manual-edit[open] > summary::before { content: none; }
+.manual-edit > summary::after, .tmpl > summary::after, .howto > summary::after, .gem-chat-link > summary::after {
+  content: ""; flex: none; width: 9px; height: 9px; margin-right: 4px;
+  border-right: 2px solid var(--faint); border-bottom: 2px solid var(--faint);
+  transform: rotate(-45deg); transition: transform .2s ease-out;
+}
+:is(.manual-edit, .tmpl, .howto, .gem-chat-link)[open] > summary::after { transform: rotate(45deg); }
+.manual-edit[open] > summary { margin-bottom: 8px; }
+.tmpl > summary { font-size: 15px; color: var(--accent); font-weight: 500; }
+.tmpl > summary::after { border-color: var(--accent); opacity: .7; }
+.howto > summary h2 { margin: 0; }
+.howto[open] > summary { margin-bottom: 6px; }
+
+/* Haftalık grafik: değer yazısı gri sütunun üst kenarına yapışmasın */
+.chart.weekly .bar { padding-top: 8px; }
