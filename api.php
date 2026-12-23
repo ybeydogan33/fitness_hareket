@@ -47,6 +47,7 @@ if ($method === 'GET' && $a === 'load') {
     'ok' => 1,
     'profile' => rj("$base/profile.json", null),
     'cal' => (object) rj("$base/cal.json", []),
+    'caldel' => (object) rj("$base/caldel.json", []), // silinen günler: { tarih: silinme zamanı (ms) }
     'chats' => (object) $chats,
     'threads' => (object) $threads,
     'settings' => (object) rj("$base/settings.json", []),
@@ -60,8 +61,11 @@ if (!is_array($in)) out(['e' => 'json'], 400);
 
 switch ($a) {
   case 'auth_set':
+    // Şifre değiştirirken mevcut şifre sorulur (çalınmış bir çerezle şifre değiştirilemesin)
+    if (auth_has_creds() && !password_verify((string) ($in['old'] ?? ''), (string) auth_creds()['hash'])) { usleep(700000); out(['e' => 'Mevcut şifre yanlış.'], 400); }
     $e = auth_set($in['user'] ?? '', $in['pass'] ?? '');
     if ($e !== '') out(['e' => $e], 400);
+    auth_keep_only_current(); // diğer cihazlardaki oturumlar kapanır
     out(['ok' => 1]);
 
   case 'logout':
@@ -77,13 +81,22 @@ switch ($a) {
     $d = $in['date'] ?? '';
     if (!dateOk($d)) out(['e' => 'date'], 400);
     $cal = rj("$base/cal.json", []);
-    if (($in['day'] ?? null) === null) unset($cal[$d]);
+    $del = rj("$base/caldel.json", []); // silinen günlerin izi: başka cihaz eski halini geri yükleyemesin
+    if (($in['day'] ?? null) === null) {
+      $u = is_numeric($in['u'] ?? null) ? (float) $in['u'] : round(microtime(true) * 1000);
+      if (isset($cal[$d]['u']) && $u < $cal[$d]['u']) out(['ok' => 1, 'day' => $cal[$d]]); // silindikten sonra başka cihazda düzenlenmiş
+      unset($cal[$d]);
+      $del[$d] = max($del[$d] ?? 0, $u);
+    }
     elseif (is_array($in['day'])) {
+      if (isset($del[$d]) && ($in['day']['u'] ?? 0) <= $del[$d]) out(['ok' => 1, 'deleted' => $del[$d]]); // silinmiş günün eski hali
       if (isset($cal[$d]['u'], $in['day']['u']) && $in['day']['u'] < $cal[$d]['u']) out(['ok' => 1, 'day' => $cal[$d]]); // sunucudaki daha yeni
       $cal[$d] = $in['day'];
+      unset($del[$d]);
     }
     else out(['e' => 'day'], 400);
     wj("$base/cal.json", (object) $cal);
+    wj("$base/caldel.json", (object) $del);
     out(['ok' => 1]);
 
   case 'chat':

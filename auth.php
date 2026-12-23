@@ -83,6 +83,14 @@ function auth_logout($all = false) {
   setcookie(AUTH_COOKIE, '', ['expires' => time() - 3600, 'path' => auth_cookie_path(), 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
 }
 
+// Bu cihazın oturumu kalsın, diğer bütün oturumlar kapansın (şifre değişince)
+function auth_keep_only_current() {
+  global $base;
+  $h = hash('sha256', $_COOKIE[AUTH_COOKIE] ?? '');
+  $tokens = auth_rj("$base/tokens.json", []);
+  auth_wj("$base/tokens.json", (object) (isset($tokens[$h]) ? [$h => $tokens[$h]] : []));
+}
+
 // Kullanıcı adı/şifre belirle ya da değiştir (sadece içerideyken)
 function auth_set($user, $pass) {
   global $base;

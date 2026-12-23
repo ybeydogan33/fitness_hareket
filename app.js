@@ -772,6 +772,9 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
   const GEM_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-flash-lite-latest"]; // kota dolarsa sırayla denenir
   let profile = readJSON(PROFILE_KEY) || {};
   let cal = readJSON(CAL_KEY) || {};
+  // Silinen günler { tarih: silinme zamanı }: başka cihazın eski kopyası günü geri getirmesin
+  const CAL_GONE_KEY = "fitness-cal-gone";
+  let calGone = readJSON(CAL_GONE_KEY) || {};
   let threads = readJSON(THREAD_KEY) || {};
   // Eski güne göre sohbetleri tek bir "Ne yesem?" konuşmasına taşı
   function migrateChats(old) {
@@ -807,6 +810,7 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
   const keepLocal = () => {
     localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
     localStorage.setItem(CAL_KEY, JSON.stringify(cal));
+    localStorage.setItem(CAL_GONE_KEY, JSON.stringify(calGone));
     try { localStorage.setItem(THREAD_KEY, JSON.stringify(threads)); } catch { /* görseller sığmazsa sadece sunucuda kalır */ }
   };
   // ---------- Gönderilemeyenler: bağlantı gelince otomatik yeniden gönderilir ----------
@@ -826,7 +830,7 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
   }
   function bodyFor(key) {
     const [a, ...rest] = key.split(":"), id = rest.join(":");
-    if (a === "calday") return { date: id, day: cal[id] || null };
+    if (a === "calday") return calBody(id);
     if (a === "profile") return profileOk() ? { profile } : null;
     if (a === "thread") return threads[id] ? { thread: threads[id] } : null;
     if (a === "setting") return SETTINGS[id] ? { k: id, v: SETTINGS[id].get(), u: setU[id] || Date.now() } : null;
@@ -854,7 +858,11 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
     return api(a, body).then(() => sentOk(key)).catch((e) => sendFailed(key, e));
   }
   const saveProfile = () => push("profile", { profile }, "profile");
-  const saveCalDay = (k) => push("calday", { date: k, day: cal[k] || null }, "calday:" + k);
+  const calBody = (k) => (cal[k] ? { date: k, day: cal[k] } : { date: k, day: null, u: calGone[k] || Date.now() });
+  function saveCalDay(k) {
+    if (cal[k]) delete calGone[k]; else calGone[k] = Date.now();
+    return push("calday", calBody(k), "calday:" + k);
+  }
   function saveThread(id) {
     keepLocal();
     if (!server) return Promise.resolve();
@@ -916,10 +924,17 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
       // Bu cihazda olup sunucuda olmayanları (ilk geçiş) sunucuya taşı
       if (d.profile) profile = d.profile; else if (profileOk()) api("profile", { profile }).catch(() => {});
       const sc = d.cal || {};
+      // Silinen günler: sunucudaki ve bu cihazdaki izlerin yenisi geçerli
+      const gone = { ...asObj(d.caldel) };
+      for (const [k, u] of Object.entries(calGone)) gone[k] = Math.max(gone[k] || 0, u);
       // Gönderilememiş günler: bu cihazdaki hali geçerli (silinmişse silinmiş kalsın)
       for (const key of retryQ) if (key.startsWith("calday:")) { const k = key.slice(7); if (cal[k]) sc[k] = cal[k]; else delete sc[k]; }
-      for (const [k, v] of Object.entries(cal)) if (!sc[k] || (sc[k].u || 0) < (v.u || 0)) { sc[k] = v; api("calday", { date: k, day: v }).catch(() => {}); }
+      for (const [k, v] of Object.entries(cal)) {
+        if (!sc[k] && gone[k] >= (v.u || 0)) continue; // başka cihazda silinmiş: geri yükleme
+        if (!sc[k] || (sc[k].u || 0) < (v.u || 0)) { sc[k] = v; api("calday", { date: k, day: v }).catch(() => {}); }
+      }
       cal = sc;
+      calGone = Object.fromEntries(Object.entries(gone).filter(([k]) => !cal[k]));
       const st = d.threads || {};
       if (!Object.keys(st).length) { const mt = migrateChats(d.chats); if (mt) { st[mt.id] = mt; api("thread", { thread: mt }).catch(() => {}); } }
       // Bu cihazda olup sunucuda olmayan mesajları birleştirip sunucuya yaz (yerel görseller hariç)
@@ -1872,7 +1887,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const first = e && (type === "f" ? it.i === 0 : !e.foods.length && it.i === 0);
     const line = `<div class="cal-line"><span>${label}${busyE ? ` <small class="typing">${icon("sparkle")} yeniden hesaplanıyor…</small>` : ""}</span><b>${fmt(it.kcal)}</b>
       ${canEdit ? `<button class="icon-btn item-del" data-item-edit="${esc(it.eid)}" aria-label="Düzenle">${icon("pencil")}</button>` : ""}
-      <button class="icon-btn item-del" data-item-del="${esc(it.eid)}|${type}|${it.i}" aria-label="Sil">${icon("x")}</button></div>`;
+      ${busyE ? "" : `<button class="icon-btn item-del" data-item-del="${esc(it.eid)}|${type}|${it.i}" aria-label="Sil">${icon("x")}</button>`}</div>`;
     return line + (editItem === it.eid && first ? itemEditorHTML(e) : "");
   }
   function itemEditorHTML(e) {
@@ -2000,7 +2015,14 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   const savePending = () => localStorage.setItem(PENDING_KEY, JSON.stringify(pendingQ));
   function refreshCal() { if (view === "cal") { renderCal(); restoreDrafts(); } }
   async function processQueue() {
-    if (queueRunning || !gemKey()) return;
+    if (queueRunning) return;
+    if (!gemKey()) {
+      // Anahtar yokken bekleyenler sonsuza kadar "hesaplanıyor" kalmasın: Tekrar dene / Vazgeç çıksın
+      let changed = false;
+      for (const x of pendingQ) if (!x.err) { x.err = "Gemini anahtarı yok, Ayarlar'dan gir"; changed = true; }
+      if (changed) { savePending(); refreshCal(); }
+      return;
+    }
     queueRunning = true;
     try {
       let item;
@@ -2011,6 +2033,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
           const e = entryFrom(item.text, data, item.time);
           const list = entriesOf(item.k);
           const old = item.replace && list.find((x) => x.id === item.replace);
+          if (item.replace && !old) { pendingQ = pendingQ.filter((x) => x.id !== item.id); savePending(); refreshCal(); continue; } // bu sırada silindi
           // Düzenleme: eski kaydın yerine geçer (aynı kimlik); değilse yeni kayıt olarak eklenir
           cal[item.k] = dayFromEntries(old ? list.map((x) => (x.id === item.replace ? { ...e, id: old.id, ts: old.ts } : x)) : [...list, e], cal[item.k]);
           saveCalDay(item.k);
@@ -2264,6 +2287,8 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     if (t.id === "calDel") {
       if (!t.dataset.confirm) { t.dataset.confirm = "1"; t.textContent = "Bütün gün silinsin mi? Tekrar bas"; return; }
       delete cal[calDate];
+      pendingQ = pendingQ.filter((x) => x.k !== calDate); // bekleyen notlar hesaplanınca günü geri getirmesin
+      savePending();
       saveCalDay(calDate);
       renderCal();
       return;
@@ -2340,6 +2365,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const form = (title, btn) => `
       <div class="login-form">
         <label>Kullanıcı adı<input id="lgUser" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(s.user || "")}"></label>
+        ${s.hasLogin ? `<label>Mevcut şifre<input id="lgOld" type="password" autocomplete="current-password"></label>` : ""}
         <label>Yeni şifre<input id="lgPass" type="password" autocomplete="new-password" placeholder="en az 8 karakter"></label>
         <label>Yeni şifre (tekrar)<input id="lgPass2" type="password" autocomplete="new-password"></label>
         <button class="btn primary block" id="lgSave">${btn}</button>
@@ -2419,12 +2445,12 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       if (pass !== pass2) { m.className = "small bad"; m.textContent = "Şifreler aynı değil."; return; }
       t.disabled = true;
       try {
-        await api("auth_set", { user, pass });
+        await api("auth_set", { user, pass, old: $("#lgOld")?.value || "" });
         const first = !$("#lgOutAll");
         const st = await api("auth").catch(() => ({}));
         await renderLogin();
         const m2 = $("#lgMsg"); m2.className = "small good";
-        if (!first) m2.textContent = "✓ Şifre değişti.";
+        if (!first) m2.textContent = "✓ Şifre değişti. Diğer cihazlarda yeniden giriş yapman gerekecek.";
         else { m2.textContent = "✓ Giriş kuruldu. Yeni giriş ekranı açılıyor: bir kere giriş yap (Beni hatırla işaretli kalsın), sonra eski kilidi kaldır."; setTimeout(() => { location.href = "./"; }, 2000); }
       } catch (e) { m.className = "small bad"; m.textContent = e.message; t.disabled = false; }
       return;
