@@ -859,3 +859,13 @@ details > summary::-webkit-details-marker { display: none; }
 
 /* Haftalık grafik: değer yazısı gri sütunun üst kenarına yapışmasın */
 .chart.weekly .bar { padding-top: 8px; }
+
+/* ============ Antrenman yapılmayan gün ============ */
+.off-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+.skip-chip { padding-right: 14px; min-height: 36px; color: var(--text); }
+.skip-chip.on { background: var(--rest); color: #fff; font-weight: 600; }
+.skip-chip.on > .i { color: #fff; }
+.day.skipped:not(.active) :is(.d-num, .d-tag) { color: var(--faint); }
+.skip-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 18px; }
+.q-skipped { font-size: 15px; color: var(--text-2); }
+.q-lbl-row .linkbtn { font-size: 14px; padding: 6px 0 6px 12px; }

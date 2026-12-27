@@ -223,6 +223,27 @@
     return c != null && wp[c] === REST ? c : baseRests()[0];
   };
 
+  // ---------- Antrenman yapılmayan günler ----------
+  // log["s:<tarih>"]: programda antrenman vardı ama yapılmadı. Diğer günler kaymaz; o güne ağırlık eklenemez, yürüyüş ve adım eklenebilir.
+  const skipKey = (k) => "s:" + k;
+  const isSkipped = (k) => !!log[skipKey(k)] && !!workoutOn(k);
+  const skipBtn = (k, on, cls, html) => `<button class="${cls}" data-skip="${k}" data-on="${on ? 1 : 0}">${html}</button>`;
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-skip]");
+    if (!b) return;
+    const k = b.dataset.skip, on = b.dataset.on === "1";
+    const list = entriesOf(k);
+    const rest = list.filter((e) => e.q !== "workout");
+    if (on && rest.length < list.length) {
+      if (!b.dataset.confirm) { b.dataset.confirm = "1"; b.textContent = "Eklediğin antrenman silinsin mi? Tekrar bas"; return; }
+      if (rest.length) cal[k] = dayFromEntries(rest, cal[k]); else delete cal[k];
+      saveCalDay(k);
+    }
+    if (on) log[skipKey(k)] = { u: Date.now() }; else delete log[skipKey(k)];
+    save();
+    const y = window.scrollY; renderAll(); window.scrollTo(0, y);
+  });
+
   // ---------- State ----------
   let selected = todayIdx;
   let view = "plan";
@@ -261,11 +282,12 @@
     const wp = weekPlan();
     $("#dayTabs").innerHTML = DAY_SHORT.map((s, i) => {
       const p = wp[i];
-      const cls = ["day", i === selected && "active", i === todayIdx && weekOffset === 0 && "today", p.rest && "rest"].filter(Boolean).join(" ");
+      const skipped = isSkipped(iso(dateFor(i)));
+      const cls = ["day", skipped && "skipped", i === selected && "active", i === todayIdx && weekOffset === 0 && "today", p.rest && "rest"].filter(Boolean).join(" ");
       return `<button class="${cls}" data-i="${i}" aria-label="${DAY_NAMES[i]}">
         <span class="d-name">${s}</span>
         <span class="d-num">${dateFor(i).getDate()}</span>
-        <span class="d-tag">${p.rest ? "Off" : esc(p.tag)}</span>
+        <span class="d-tag">${p.rest ? "Off" : skipped ? "Yok" : esc(p.tag)}</span>
       </button>`;
     }).join("");
     $("#weekLabel").innerHTML = `
@@ -277,6 +299,12 @@
     $("#offBar").innerHTML = r == null
       ? `<span class="chip">${icon("moon")} Programda off günü yok</span>`
       : `<button class="chip" data-off-open>${icon("moon")} Off: <b>${esc(rests.join(", "))}</b> <span class="chip-act">${icon("swap")} Değiştir</span></button>`;
+    // Seçili günde antrenman varsa (gelecek günler hariç): yapmadım işareti
+    const k = iso(dateFor(selected));
+    if (!wp[selected].rest && k <= iso(today)) {
+      const on = isSkipped(k);
+      $("#offBar").innerHTML += `<button class="chip skip-chip ${on ? "on" : ""}" data-skip="${k}" data-on="${on ? 0 : 1}" aria-pressed="${on}" aria-label="${DAY_NAMES[selected]}: antrenman yapmadım">${icon("x")} Yapmadım</button>`;
+    }
   }
   $("#dayTabs").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-i]");
@@ -443,6 +471,22 @@
       return;
     }
 
+    const key = iso(d);
+    if (isSkipped(key)) {
+      sec.innerHTML = `
+        <section class="hero rest">
+          <div class="hero-eyebrow">${esc(dateTxt)}</div>
+          <div class="rest-ico">${icon("x")}</div>
+          <h2>Antrenman yapılmadı</h2>
+          <p>Programda ${esc(day.title)} vardı. Yürüyüş yaptıysan ekleyebilirsin.</p>
+          <div class="skip-actions">
+            <button class="btn primary" data-walk-add="${key}">${icon("walk")} Yürüyüş ekle</button>
+            ${skipBtn(key, false, "btn", "Geri al")}
+          </div>
+        </section>`;
+      return;
+    }
+
     const totalSets = day.exercises.reduce((a, x) => a + x.sets, 0);
     let html = `
       <section class="hero">
@@ -490,6 +534,14 @@
     sec.innerHTML = html;
   }
 
+  // Yapılmayan günden Kalori'deki yürüyüş satırına geç
+  $("#view-plan").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-walk-add]");
+    if (!b) return;
+    calDate = b.dataset.walkAdd; previewDay = null; quickOpen = true;
+    goView("cal");
+    $("#qMin")?.closest(".quick-row").scrollIntoView({ block: "center" });
+  });
   document.addEventListener("click", (ev) => {
     const el = ev.target.closest("[data-act]");
     if (!el || !el.closest("main")) return;
@@ -1233,7 +1285,7 @@ Sadece şu JSON'u döndür:
   const profileLine = () => `Profil: ${profile.sex === "e" ? "Erkek" : "Kadın"}, ${profile.age} yaş, ${profile.height} cm, ${profile.weight} kg. Hiç hareket etmeden günlük yakımı ~${fmt(baseBurn(profile))} kcal.`;
   function askEntry(k, text, skipId) {
     const prev = (cal[k]?.entries || []).filter((e) => e.id !== skipId).map((e) => `- ${e.time} · ${e.text} → ${[...e.foods.map((f) => `${f.name} ${f.kcal} kcal`), ...e.acts.map((a) => `${a.name} −${a.kcal} kcal`)].join(", ") || "kalem yok"}`).join("\n");
-    return gemini(SYS, [{ text: `${profileLine()}\nTarih: ${longDate(k)}. Şu an saat: ${hhmmNow()}.\n\nO günün önceki kayıtları:\n${prev || "(henüz yok)"}\n\nYENİ NOT:\n${text}` }], 0.2, null, true, false, "entry"); // kalori hesabı: en iyi model (önce Flash)
+    return gemini(SYS, [{ text: `${profileLine()}\nTarih: ${longDate(k)}. Şu an saat: ${hhmmNow()}.\n\nO günün önceki kayıtları:\n${prev || "(henüz yok)"}${isSkipped(k) ? "\n\nKullanıcı bu gün ağırlık antrenmanı YAPMADIĞINI işaretledi: ağırlık antrenmanı ya da ağırlık hareketi kalemi ekleme, notta geçiyorsa note'ta \"Bu gün yapmadım olarak işaretli\" de. Yürüyüş, bant ve adım normal eklenir." : ""}\n\nYENİ NOT:\n${text}` }], 0.2, null, true, false, "entry"); // kalori hesabı: en iyi model (önce Flash)
   }
   const hhmmNow = () => new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
 
@@ -1314,7 +1366,7 @@ Sadece şu JSON'u döndür:
     }
     return out.join("\n");
   }
-  const todayWorkout = () => { if (weekOffset !== 0) return ""; const w = weekPlan()[todayIdx]; return w.rest ? "off günü (dinlenme)" : w.title; };
+  const todayWorkout = () => { if (weekOffset !== 0) return ""; const w = weekPlan()[todayIdx]; return w.rest ? "off günü (dinlenme)" : isSkipped(iso(today)) ? `yapmadı (programda ${w.title} vardı)` : w.title; };
   const SYS_EDIT = `Sen kullanıcının kişisel antrenman koçusun ve antrenman programını onunla konuşarak düzenliyorsun. Türkçe, samimi ve net konuş. Kullanıcının dizi sakat: dizi zorlayan hareketleri (squat, lunge, leg press, zıplama, koşu vb.) önerme; dize dost alternatifler ver.
 Davranış:
 - Kullanıcı soru sorar, fikir ya da görüş isterse ("şöyle yapsam mantıklı mı?", "push pull mu yapsam?"): dürüst görüşünü söyle, artısını eksisini kısaca anlat, gerekiyorsa daha iyi bir öneri sun (gün gün hangi hareketler, set x tekrar). Bu durumda programı DEĞİŞTİRME: "program" alanı null olsun. Cevabın sonunda "Bunu uygulayayım mı?" diye sor.
@@ -1719,7 +1771,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const cnt = (id) => (day.find((e) => e.q === "drink:" + id)?.n || 0);
     const stepE = day.find((e) => e.q === "steps");
     const td = treadDefaults();
-    const planned = workoutOn(calDate);
+    const planned = workoutOn(calDate), skipped = isSkipped(calDate);
     const titles = workoutTitles();
     const wSel = quickLast.wTitle && !planned ? quickLast.wTitle : planned || titles[0] || "";
     const tc = treadCalc(td.inc, td.spd, td.min);
@@ -1739,12 +1791,16 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         <input id="qSteps" type="number" inputmode="numeric" placeholder="ör. 11000" value="${stepE ? stepE.acts[0]?.steps || "" : ""}">
         <button class="btn sm" data-quick="steps">${stepE ? "Güncelle" : "Ekle"}</button>
       </div>
-      <div class="quick-row">
-        <label class="q-lbl">Antrenman</label>
+      ${skipped ? `<div class="quick-row">
+        <span class="q-lbl">Antrenman</span>
+        <span class="q-skipped">Yapmadım olarak işaretli</span>
+        ${skipBtn(calDate, false, "btn sm", "Geri al")}
+      </div>` : `<div class="quick-row">
+        <div class="q-lbl q-lbl-row"><span>Antrenman</span>${planned ? skipBtn(calDate, true, "linkbtn", "Yapmadım") : ""}</div>
         <select id="qWork">${titles.map((t) => `<option ${t === wSel ? "selected" : ""}>${esc(t)}</option>`).join("")}<option value="__other">Diğer (ağırlık)</option></select>
         <input id="qEx" type="number" inputmode="numeric" class="q-num" value="${wEx}"><span class="q-unit">hareket</span>
         <button class="btn sm" data-quick="workout">Ekle</button>
-      </div>
+      </div>`}
       <div class="quick-row">
         <label class="q-lbl">Yürüyüş bandı</label>
         <input id="qInc" type="number" inputmode="decimal" class="q-num" value="${td.inc}"><span class="q-unit">eğim</span>
@@ -1752,7 +1808,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         <input id="qMin" type="number" inputmode="numeric" class="q-num" value="${td.min}"><span class="q-unit">dk</span>
         <button class="btn sm" data-quick="tread">+ Ekle</button>
       </div>
-      <p class="muted small q-hint" id="qHint"><span id="qWorkK">${workoutHint(wc)}</span> <span id="qTreadK">Bant: bu değerlerle ~${fmt(tc.kcal)} kcal.</span> ${planned ? `Programda ${calDate === iso(today) ? "bugün" : "bu gün"}: ${esc(planned)}.` : "Programda bu gün antrenman yok."} Günlük adım bant dışı sayılır, bant ayrıca eklenir.</p>
+      <p class="muted small q-hint" id="qHint">${skipped ? "" : `<span id="qWorkK">${workoutHint(wc)}</span> `}<span id="qTreadK">Bant: bu değerlerle ~${fmt(tc.kcal)} kcal.</span> ${planned ? `Programda ${calDate === iso(today) ? "bugün" : "bu gün"}: ${esc(planned)}.` : "Programda bu gün antrenman yok."} Günlük adım bant dışı sayılır, bant ayrıca eklenir.</p>
     </details>`;
   }
   // Hızlı kaydı güne ekle (aynı türdeki eskisinin yerine geçebilir)
@@ -1815,6 +1871,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       return true;
     }
     if (kind === "workout") {
+      if (isSkipped(k)) return true;
       const v = $("#qWork").value, title = v === "__other" ? "Ağırlık" : v;
       const ex = n0(numIn("qEx"));
       if (!(ex > 0 && ex <= 20)) { calMsg("Kaç hareket yaptığını yaz.", "bad"); return true; }
@@ -2324,7 +2381,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   $("#view-cal").addEventListener("keydown", (ev) => {
     if (ev.target.id === "calText" && ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); $("#calGo")?.click(); }
     if (ev.key === "Enter" && !ev.shiftKey && ev.target.closest?.(".item-edit")) { ev.preventDefault(); ev.target.closest(".item-edit").querySelector("[data-item-save]")?.click(); return; }
-    if (ev.key === "Enter" && ev.target.closest?.(".quick-row")) { ev.preventDefault(); ev.target.closest(".quick-row").querySelector("button")?.click(); }
+    if (ev.key === "Enter" && ev.target.closest?.(".quick-row")) { ev.preventDefault(); ev.target.closest(".quick-row").querySelector("[data-quick]")?.click(); }
   });
   $("#view-cal").addEventListener("toggle", (ev) => { if (ev.target.classList?.contains("quick")) quickOpen = ev.target.open; }, true);
   $("#view-cal").addEventListener("input", (ev) => {
