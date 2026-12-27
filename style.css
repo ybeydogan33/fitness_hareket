@@ -808,9 +808,9 @@ body { padding-bottom: calc(108px + env(safe-area-inset-bottom)); }
 .stats span { font-weight: 500; }
 
 /* ============ Telefon detayları ============ */
-/* Alt menü kaydırınca gizlenir (app.js: nav-hidden), yazarken de gizli (typing) */
+/* Alt menü kaydırınca gizlenir (app.js: nav-hidden), yazarken de gizli (field-focus; "typing" adı yanıp sönen yazılara ait) */
 .tabbar { transition: transform .32s cubic-bezier(.32, .72, 0, 1), opacity .2s ease-out; }
-body.nav-hidden .tabbar, body.typing .tabbar { transform: translateY(calc(100% + 16px + env(safe-area-inset-bottom))); opacity: 0; pointer-events: none; }
+body.nav-hidden .tabbar, body.field-focus .tabbar { transform: translateY(calc(100% + 16px + env(safe-area-inset-bottom))); opacity: 0; pointer-events: none; }
 
 /* Tema düğmesi: iOS başlık düğmesi gibi; arka plansız, mavi simge, üst satırla hizalı */
 .theme-btn {

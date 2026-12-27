@@ -2554,8 +2554,8 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     lastY = y;
   }, { passive: true });
   const isField = (el) => el && el.matches?.("input:not([type=checkbox]):not([type=radio]), textarea, select");
-  document.addEventListener("focusin", (e) => { if (isField(e.target)) document.body.classList.add("typing"); });
-  document.addEventListener("focusout", (e) => { if (isField(e.target)) document.body.classList.remove("typing"); });
+  document.addEventListener("focusin", (e) => { if (isField(e.target)) document.body.classList.add("field-focus"); });
+  document.addEventListener("focusout", (e) => { if (isField(e.target)) document.body.classList.remove("field-focus"); });
 
   function showView(v) {
     view = v;
