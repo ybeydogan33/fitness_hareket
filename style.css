@@ -869,3 +869,15 @@ details > summary::-webkit-details-marker { display: none; }
 .skip-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 18px; }
 .q-skipped { font-size: 15px; color: var(--text-2); }
 .q-lbl-row .linkbtn { font-size: 14px; padding: 6px 0 6px 12px; }
+
+/* ============ Yaktıkların: tek satırda toplanan yürüyüşler ============ */
+.line-sub { display: block; margin-top: 1px; font-size: 13px; color: var(--muted); }
+.line-gap { flex: none; width: 92px; display: flex; justify-content: flex-end; padding-right: 8px; } /* düzenle + sil düğmelerinin yeri */
+.walk-head { width: 100%; border: 0; border-top: .5px solid var(--line-2); background: none; color: inherit; font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+.walk-head .i { width: 16px; height: 16px; color: var(--faint); transition: transform .2s ease-out; }
+.walk-list { display: none; margin-bottom: 6px; padding-left: 12px; border-left: 2px solid var(--line-2); }
+.walk-list .cal-line { padding: 7px 0; font-size: 14px; }
+.walk-list > .cal-line:first-child { border-top: 0; }
+.walk-list strong { font-weight: 600; }
+.walk-group.open .walk-list { display: block; }
+.walk-group.open .walk-head .i { transform: rotate(90deg); }

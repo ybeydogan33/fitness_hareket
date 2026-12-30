@@ -1931,7 +1931,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   function dayItems(k) {
     const list = [...entriesOf(k)].sort((a, b) => (a.time || "").localeCompare(b.time || "") || a.ts - b.ts);
     const foods = list.flatMap((e) => e.foods.map((f, i) => ({ ...f, eid: e.id, i, time: e.time })));
-    const acts = list.flatMap((e) => e.acts.map((a, i) => ({ ...a, eid: e.id, i, ts: e.ts })));
+    const acts = list.flatMap((e) => e.acts.map((a, i) => ({ ...a, eid: e.id, i, ts: e.ts, time: e.time, q: e.q, text: e.acts.length === 1 ? e.text : "" })));
     const steps = acts.filter((a) => a.steps).sort((a, b) => a.ts - b.ts);
     return { foods, acts: [...acts.filter((a) => !a.steps), ...steps.slice(-1)] };
   }
@@ -1986,6 +1986,57 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     cal[k] = dayFromEntries(list.map((x) => (x.id === id ? { ...x, ...part } : x)), cal[k]);
     saveCalDay(k);
   }
+  // ---------- Yaktıkların: antrenman, adım ve tek satırda toplanan yürüyüşler ----------
+  let walkOpen = false; // yürüyüş dökümü basılarak açıldı mı
+  const two = (main, sub) => `${esc(main)}${sub ? `<small class="line-sub">${esc(sub)}</small>` : ""}`;
+  function isWalk(a) {
+    if (a.steps) return false;
+    if (a.q) return a.q === "tread";
+    const n = a.name.toLocaleLowerCase("tr");
+    // "Göğüs antrenmanı + yürüyüş" gibi karışık kalem yürüyüş sayılmaz; "antrenman sonrası yürüyüş" sayılır
+    return /yürüyüş|yürüme|koşu bandı/.test(n) && !/antrenman(?!\S*\s+sonra)/.test(n);
+  }
+  // Yürüyüşün süresi ve temposu: hızlı kayıtta ve Gemini kaleminde yazıdan okunur
+  function walkInfo(a) {
+    const find = (...res) => {
+      for (const src of [a.name, a.text || ""]) for (const re of res) {
+        const m = src.toLocaleLowerCase("tr").match(re);
+        if (m) return +m[1].replace(",", ".");
+      }
+      return null;
+    };
+    const N = "(\\d+(?:[.,]\\d+)?)";
+    const h = find(new RegExp(N + "\\s*saat")), m = find(/(\d+)\s*(?:dk|dakika)/);
+    const inc = find(new RegExp(N + "\\s*eğim"), new RegExp("eğim\\s*:?\\s*%?" + N));
+    const spd = find(new RegExp(N + "\\s*(?:hız|km\\/)"), new RegExp("hız\\s*:?\\s*" + N));
+    const tempo = [inc != null ? `${dec(inc)} eğim` : "", spd != null ? `${dec(spd)} hız` : ""].filter(Boolean).join(" · ");
+    return { min: h != null || m != null ? n0((h || 0) * 60 + (m || 0)) : null, tempo };
+  }
+  const timeTag = (t) => (/^\d/.test(t || "") ? `<small class="muted">${esc(t)}</small> ` : "");
+  // Kaç kayıt olursa olsun tek satır: toplam kalori + kayıt sayısı; basınca her kayıt alt alta
+  function walksHTML(k, walks) {
+    if (!walks.length) return "";
+    const list = walks.map((a) => ({ ...a, ...walkInfo(a) }));
+    // Bir kaydın süresi bilinmiyorsa eksik toplam gösterme
+    const mins = list.every((a) => a.min != null) ? ` · ${list.reduce((s, a) => s + a.min, 0)} dk` : "";
+    const rows = list.map((a) => itemLine(k, a, "a", timeTag(a.time) + (a.tempo && a.min != null ? `<strong>${a.min} dk</strong><small class="line-sub">${esc(a.tempo)}</small>` : esc(a.name)))).join("");
+    const open = walkOpen || list.some((a) => a.eid === editItem);
+    return `<div class="walk-group ${open ? "open" : ""}">
+      <button class="cal-line walk-head" data-walk-toggle aria-expanded="${open}"><span>${two("Yürüyüş / koşu bandı", `${list.length} kayıt${mins}`)}</span><b>${fmt(list.reduce((s, a) => s + a.kcal, 0))}</b><i class="line-gap">${icon("right")}</i></button>
+      <div class="walk-list">${rows}</div>
+    </div>`;
+  }
+  function burnedHTML(k) {
+    const acts = dayItems(k).acts;
+    const label = (a) => {
+      if (a.steps) return two("Günlük adım", `${fmt(a.steps)} adım`);
+      if (a.q === "workout") { const [m, ...rest] = a.name.split(" · "); return two(m, rest.join(" · ")); }
+      return esc(a.name);
+    };
+    const line = (a) => itemLine(k, a, "a", label(a));
+    // Yürüyüş en sonda: dökümü açılınca diğer satırlar yerinden oynamaz
+    return acts.filter((a) => !a.steps && !isWalk(a)).map(line).join("") + acts.filter((a) => a.steps).map(line).join("") + walksHTML(k, acts.filter(isWalk));
+  }
   function resultHTML(r, k) {
     const def = r.deficit;
     const cls = def >= 0 ? "good" : "bad";
@@ -2002,7 +2053,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       ${(() => { const it = dayItems(k || calDate); return (it.foods.map((f) => itemLine(k || calDate, f, "f", `${f.time && f.time !== "gün sonu" ? `<small class="muted">${esc(f.time)}</small> ` : ""}${esc(f.name)}`)).join("") || `<p class="muted small">Yemek yazılmamış.</p>`) ; })()}
       <h3 class="cal-h">Yaktıkların</h3>
       <div class="cal-line"><span>Vücudun günlük temel yakımı <small class="muted">(nefes, sindirim, oturma)</small></span><b>${fmt(r.base)}</b></div>
-      ${dayItems(k || calDate).acts.map((a) => itemLine(k || calDate, a, "a", esc(a.name))).join("")}
+      ${burnedHTML(k || calDate)}
 
       <p class="muted small" style="margin:12px 0 0">Tahmindir, ±%15 sapabilir. Eğilimi takip et: haftalık ~7.700 kcal açık ≈ 1 kg yağ.</p>
     </div>`;
@@ -2351,6 +2402,13 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       return;
     }
     if (t.dataset.calDay) { showPreview(t.dataset.calDay); return; }
+    if (t.dataset.walkToggle != null) {
+      const g = t.closest(".walk-group");
+      walkOpen = !g.classList.contains("open");
+      g.classList.toggle("open", walkOpen);
+      t.setAttribute("aria-expanded", walkOpen);
+      return;
+    }
     if (t.dataset.itemEdit || t.dataset.itemCancel != null || t.dataset.itemSave) {
       const k = previewKey();
       if (t.dataset.itemEdit) editItem = editItem === t.dataset.itemEdit ? null : t.dataset.itemEdit;
