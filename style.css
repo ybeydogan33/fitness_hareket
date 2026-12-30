@@ -881,3 +881,18 @@ details > summary::-webkit-details-marker { display: none; }
 .walk-list strong { font-weight: 600; }
 .walk-group.open .walk-list { display: block; }
 .walk-group.open .walk-head .i { transform: rotate(90deg); }
+
+/* ============ Kısa bildirim (eklendi / eklenmedi) ============ */
+.toast {
+  position: fixed; z-index: 60; left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translate(-50%, -24px);
+  display: flex; align-items: center; gap: 12px; width: max-content; max-width: min(420px, calc(100vw - 32px)); padding: 10px 18px 10px 10px;
+  border-radius: 18px; background: var(--surface); color: var(--text); box-shadow: 0 8px 30px rgba(0, 0, 0, .22), 0 0 0 .5px var(--line-2);
+  opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .2s ease-out, transform .28s cubic-bezier(.32, .72, 0, 1), visibility 0s .28s;
+}
+.toast.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition-delay: 0s; }
+.toast > div { min-width: 0; }
+.toast b { display: block; font-size: 15px; font-weight: 600; }
+.toast small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 13px; color: var(--muted); }
+.toast-ico { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--good); color: #fff; }
+.toast-ico .i { width: 18px; height: 18px; stroke-width: 3; }
+.toast.bad-toast .toast-ico { background: var(--danger); }

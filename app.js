@@ -263,6 +263,7 @@
     left: '<path d="m15 18-6-6 6-6"/>',
     right: '<path d="m9 18 6-6-6-6"/>',
     x: '<path d="M18 6 6 18M6 6l12 12"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
     swap: '<path d="M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4"/>',
     pause: '<path d="M9 5v14M15 5v14"/>',
     target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
@@ -1811,6 +1812,24 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       <p class="muted small q-hint" id="qHint">${skipped ? "" : `<span id="qWorkK">${workoutHint(wc)}</span> `}<span id="qTreadK">Bant: bu değerlerle ~${fmt(tc.kcal)} kcal.</span> ${planned ? `Programda ${calDate === iso(today) ? "bugün" : "bu gün"}: ${esc(planned)}.` : "Programda bu gün antrenman yok."} Günlük adım bant dışı sayılır, bant ayrıca eklenir.</p>
     </details>`;
   }
+  // Ekranın üstünde kısa bildirim: eklendi mi, neden eklenmedi (kaydırılan yerden bağımsız görünür)
+  let toastTimer = 0;
+  function toast(title, sub = "", bad = false) {
+    let el = $("#toast");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "toast"; el.className = "toast"; el.setAttribute("role", "status");
+      document.body.appendChild(el);
+    }
+    el.classList.remove("show");
+    el.classList.toggle("bad-toast", bad);
+    el.innerHTML = `<span class="toast-ico">${icon(bad ? "x" : "check")}</span><div><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div>`;
+    void el.offsetWidth; // art arda eklemede giriş hareketi yeniden oynasın
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), bad ? 4000 : 2800);
+  }
+  const toastDay = (k) => (k === iso(today) ? "" : `${dayLabel(k)} · `);
   // Hızlı kaydı güne ekle (aynı türdeki eskisinin yerine geçebilir)
   // Yeni ya da güncellenen kayıt, Gemini'yle eklenenler gibi eklendiği saatle (listenin sonuna) girer.
   // keepTime: sadece azaltmada (−) kayıt yerinde kalır.
@@ -1866,25 +1885,30 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     if (!kind) return false;
     if (kind === "steps") {
       const s = n0(numIn("qSteps"));
-      if (!(s > 0 && s < 100000)) { calMsg("Adım sayısını yaz.", "bad"); return true; }
+      if (!(s > 0 && s < 100000)) { toast("Eklenmedi", "Adım sayısını yaz.", true); return true; }
+      const had = entriesOf(k).some((e) => e.q === "steps");
       addQuick(k, stepsEntry(s), "steps");
+      toast(had ? "Günlük adım güncellendi" : "Günlük adım eklendi", `${toastDay(k)}${fmt(s)} adım · ${fmt(stepKcal(s))} kcal`);
       return true;
     }
     if (kind === "workout") {
       if (isSkipped(k)) return true;
       const v = $("#qWork").value, title = v === "__other" ? "Ağırlık" : v;
       const ex = n0(numIn("qEx"));
-      if (!(ex > 0 && ex <= 20)) { calMsg("Kaç hareket yaptığını yaz.", "bad"); return true; }
+      if (!(ex > 0 && ex <= 20)) { toast("Eklenmedi", "Kaç hareket yaptığını yaz (1–20).", true); return true; }
       quickLast.wN = ex;
       if (v !== "__other") quickLast.wTitle = title;
       localStorage.setItem(QUICK_KEY, JSON.stringify(quickLast));
       addQuick(k, workoutEntry(title, ex));
+      toast("Antrenman eklendi", `${toastDay(k)}${title} · ${ex} hareket · ${fmt(workoutCalc(ex).kcal)} kcal`);
       return true;
     }
     if (kind === "tread") {
       const inc = numIn("qInc"), spd = numIn("qSpd"), min = n0(numIn("qMin"));
-      if (!(inc >= 0 && inc <= 30) || !(spd > 0 && spd <= 25) || !(min > 0 && min < 300)) { calMsg("Eğim (0–30), hız (km/s) ve dakikayı yaz.", "bad"); return true; }
+      if (!(inc >= 0 && inc <= 30) || !(spd > 0 && spd <= 25) || !(min > 0 && min < 300)) { toast("Eklenmedi", "Eğim (0–30), hız (km/s) ve dakikayı yaz.", true); return true; }
       addQuick(k, treadEntry(inc, spd, min)); // sonra alanlar programdaki varsayılana döner
+      const cnt = dayItems(k).acts.filter(isWalk).length;
+      toast("Yürüyüş eklendi", `${toastDay(k)}${min} dk · ${fmt(treadCalc(inc, spd, min).kcal)} kcal${cnt > 1 ? ` · toplam ${cnt} kayıt` : ""}`);
       return true;
     }
     return false;
@@ -2150,9 +2174,11 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
           refreshCal();
           const note = e.note || lastNote || (!e.foods.length && !e.acts.length ? "Bu notta yemek ya da hareket bulunamadı." : "");
           if (note && item.k === calDate) calMsg(note, "muted");
+          const added = [...e.foods, ...e.acts];
+          if (added.length) toast(old ? "Kayıt güncellendi" : "Eklendi", `${toastDay(item.k)}${added.map((x) => x.name).join(", ")}`);
         } catch (err) {
           const still = pendingQ.find((x) => x.id === item.id);
-          if (still) { still.err = errText(err); savePending(); }
+          if (still) { still.err = errText(err); savePending(); toast("Eklenmedi", still.err, true); }
           refreshCal();
         }
       }
