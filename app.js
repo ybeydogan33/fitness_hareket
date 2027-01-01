@@ -199,23 +199,39 @@
   // Programdaki ilk off günü haftalık olarak taşınabilir; antrenmanlar aynı sırayla boş günlere kayar.
   const REST = { title: "Off Day (Tam Dinlenme)", sub: "Dinlenme ve toparlanma günü", rest: true, exercises: [] };
   const baseRests = () => PROGRAM.week.map((w, i) => (w ? -1 : i)).filter((i) => i >= 0);
-  function chosenOff() {
-    const k = weekKey();
+  function chosenOff(k = weekKey()) {
     if (log[k]) return log[k].d;
     const prev = Object.keys(log).filter((x) => x.startsWith("w:") && x < k).sort().pop();
     return prev ? log[prev].d : null;
   }
+  // O haftanın dinlenme günleri (k: "w:<pazartesi>")
+  function restDays(k) {
+    const c = chosenOff(k), rests = baseRests();
+    const set = new Set(rests);
+    if (c != null && PROGRAM.week[c] && rests.length) { set.delete(rests[0]); set.add(c); }
+    return set;
+  }
+  // "Yapmadım" denen antrenman sıradaki antrenman gününe kayar, arkasındakiler de birer gün ileri gider (sonraki haftalarda da sürer).
+  // Bu kuraldan önceki işaretler ve gün sırası değişmeden önceki işaretler (log.r) kaydırmaz.
+  const SHIFT_FROM = "2026-12-28";
+  const shiftFrom = () => (log.r?.d > SHIFT_FROM ? log.r.d : SHIFT_FROM);
+  function shiftDays() {
+    return Object.keys(log).filter((x) => x.startsWith("s:")).map((x) => x.slice(2)).filter((k) => {
+      if (k < shiftFrom()) return false;
+      const d = new Date(k + "T12:00:00"), i = (d.getDay() + 6) % 7;
+      d.setDate(d.getDate() - i);
+      return !restDays("w:" + iso(d)).has(i);
+    });
+  }
   function weekPlan() {
-    const base = PROGRAM.week;
-    const c = chosenOff();
-    const rests = baseRests();
-    if (c == null || !base[c] || !rests.length) return base.map((w) => w || REST);
-    const restSet = new Set(rests);
-    restSet.delete(rests[0]);
-    restSet.add(c);
-    const seq = base.filter(Boolean);
-    let k = 0;
-    return base.map((_, i) => (restSet.has(i) ? REST : seq[k++] || REST));
+    const seq = PROGRAM.week.filter(Boolean), n = seq.length;
+    const rest = restDays(weekKey()), missed = shiftDays();
+    let slot = 0;
+    return PROGRAM.week.map((_, i) => {
+      if (rest.has(i) || !n) return REST;
+      const k = iso(dateFor(i)), shift = missed.filter((x) => x < k).length;
+      return seq[(((slot++ - shift) % n) + n) % n];
+    });
   }
   const movableOff = () => {
     const wp = weekPlan();
@@ -224,7 +240,7 @@
   };
 
   // ---------- Antrenman yapılmayan günler ----------
-  // log["s:<tarih>"]: programda antrenman vardı ama yapılmadı. Diğer günler kaymaz; o güne ağırlık eklenemez, yürüyüş ve adım eklenebilir.
+  // log["s:<tarih>"]: programda antrenman vardı ama yapılmadı. Sonraki günler kayar (weekPlan); o güne ağırlık eklenemez, yürüyüş ve adım eklenebilir.
   const skipKey = (k) => "s:" + k;
   const isSkipped = (k) => !!log[skipKey(k)] && !!workoutOn(k);
   const skipBtn = (k, on, cls, html) => `<button class="${cls}" data-skip="${k}" data-on="${on ? 1 : 0}">${html}</button>`;
@@ -272,10 +288,17 @@
     gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
     chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
     plate: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/>',
+    send: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+    image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>',
     trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
   };
   const icon = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
   document.querySelectorAll("[data-icon]").forEach((el) => el.insertAdjacentHTML("afterbegin", icon(el.dataset.icon)));
+
+  // Açılır bölüm: açık mı kapalı mı, ekran yenilense de hatırlanır
+  const foldOpen = new Set();
+  const fold = (id, title, body) => `<details class="fold" data-fold="${id}" ${foldOpen.has(id) ? "open" : ""}><summary>${title}</summary>${body}</details>`;
+  document.addEventListener("toggle", (e) => { const id = e.target.dataset?.fold; if (id) e.target.open ? foldOpen.add(id) : foldOpen.delete(id); }, true);
 
   // ---------- Gün şeridi + off günü ----------
   const weekText = () => (weekOffset === 0 ? "Bu hafta" : weekOffset === -1 ? "Geçen hafta" : weekOffset === 1 ? "Gelecek hafta" : `${weekOffset > 0 ? "+" : ""}${weekOffset} hafta`);
@@ -448,11 +471,11 @@
   }
   function targetHTML(t) {
     if (!t) return "";
-    return `<div class="target">
-      ${t ? `<div class="target-row">${icon("target")}<div><span class="t-label">Çalışan bölge</span><b>${esc(t.m)}</b></div></div>
+    return `<details class="target"><summary>Nerede hissetmelisin?</summary>
+      <div class="target-row">${icon("target")}<div><span class="t-label">Çalışan bölge</span><b>${esc(t.m)}</b></div></div>
       <div class="target-row">${icon("flame")}<div><span class="t-label">Nerede yanmalı</span>${esc(t.f)}</div></div>
-      ${t.w ? `<div class="target-warn">${esc(t.w)}</div>` : ""}` : ""}
-    </div>`;
+      ${t.w ? `<div class="target-warn">${esc(t.w)}</div>` : ""}
+    </details>`;
   }
   function renderPlan() {
     const day = weekPlan()[selected];
@@ -479,7 +502,7 @@
           <div class="hero-eyebrow">${esc(dateTxt)}</div>
           <div class="rest-ico">${icon("x")}</div>
           <h2>Antrenman yapılmadı</h2>
-          <p>Programda ${esc(day.title)} vardı. Yürüyüş yaptıysan ekleyebilirsin.</p>
+          <p>Programda ${esc(day.title)} vardı${key >= shiftFrom() ? "; sıradaki antrenman gününe kaydı" : ""}. Yürüyüş yaptıysan ekleyebilirsin.</p>
           <div class="skip-actions">
             <button class="btn primary" data-walk-add="${key}">${icon("walk")} Yürüyüş ekle</button>
             ${skipBtn(key, false, "btn", "Geri al")}
@@ -592,8 +615,7 @@ Sadece şu JSON'u döndür:
         ${aiUndo != null ? `<button class="btn primary save-btn" id="aiSave">Kaydet</button><button class="btn" id="aiUndo">Geri al</button>` : ""}
       </div>
       <div id="aiMsg" class="small" style="margin-top:8px">${!localStorage.getItem("fitness-gemini-key") ? `<span class="muted">Bunun için <button class="linkbtn" data-goto="settings">Ayarlar</button>'dan Gemini anahtarını gir.</span>` : ""}</div>
-      ${modelSelectHTML("edit")}
-      <div class="usage-line small muted"></div>`;
+      ${modelSelectHTML("edit")}`;
   }
   // Gemini'nin önerdiği program önizlemeye konur; Kaydet / Geri al ile karar verilir
   function applyProposal(text, targets) {
@@ -763,9 +785,12 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
       const res = renderPreview();
       if (res.errors.length) { msg("Kaydedilmedi: önce hataları düzelt.", "bad"); return; }
       const p = { text: $("#progText").value, imgs: draftImgs, targets: draftTargets, savedAt: Date.now() };
+      const order = () => PROGRAM.week.map((w) => w?.tag || "").join("|"), before = order();
       useProgram(p);
       // eski programdan kalan off günü seçimlerini sıfırla: yeni programın OFF günü geçerli olsun
       for (const k of Object.keys(log)) if (k.startsWith("w:")) delete log[k];
+      // gün sırası değiştiyse eski "yapmadım" kaydırması yeni programa taşınmasın
+      if (order() !== before) log.r = { d: iso(today), u: Date.now() };
       save();
       renderTabs();
       if (!token()) { msg("Sadece bu cihaza kaydedildi. Kalıcı olması için Ayarlar sekmesinden GitHub'a bağlan, sonra tekrar Kaydet'e bas.", "bad"); return; }
@@ -1041,8 +1066,7 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
       el.innerHTML = `${net ? "Bağlantı koptuğu için sunucuya gönderilemedi" : "Sunucuya kaydedilemedi: " + esc(syncErr)}. Kayıtların bu cihazda duruyor, bağlantı gelince kendiliğinden gönderilecek. <button class="linkbtn" data-sync-retry>Şimdi dene</button>`;
       return;
     }
-    el.textContent = server ? "✓ Kayıtlar sunucuda; telefon ve bilgisayar eşit (uygulamaya dönünce yenilenir)."
-      : server === false ? "Sunucu yok: kayıtlar sadece bu cihazda." : "";
+    el.textContent = server === false ? "Sunucu yok: kayıtlar sadece bu cihazda." : "";
   }
 
   // ---------- Gemini ----------
@@ -1087,15 +1111,8 @@ Sadece şu JSON'u döndür:
     renderUsage();
     if (server) api("usage", { day: d, model, inc: inc ? 1 : 0, limit: limit || null, full }).then((j) => { if (j.day) { usage[d] = j.day; renderUsage(); } }).catch(() => {});
   }
-  function usageSummary() {
-    const day = usage[ptDay()] || {};
-    const list = Object.entries(day).filter(([, e]) => e.n || e.full);
-    if (!list.length) return `Gemini bugün kullanılmadı · kota ${resetText()}'de yenilenir`;
-    return "Gemini bugün: " + list.map(([m, e]) => `${shortModel(m)} ${e.n}${e.limit ? "/" + e.limit : ""}${e.full ? " (dolu)" : ""}`).join(", ") + ` · yenilenme ${resetText()}`;
-  }
   function renderUsage() {
     refreshModelSelects();
-    document.querySelectorAll(".usage-line").forEach((el) => { el.textContent = gemKey() ? usageSummary() : ""; });
     const box = $("#usageBox");
     if (!box) return;
     const day = usage[ptDay()] || {};
@@ -1408,7 +1425,9 @@ Günlük kalori açığı hedefi: ${b.goal} kcal. Buna göre günlük yemesi ger
 Şu an: ${now}. Bugünkü antrenman: ${todayWorkout() || "bilinmiyor"}.
 ${r ? `Bugünün kaydı (saatleriyle): ${(r.entries || []).map((e) => `${e.time} ${e.foods.map((f) => f.name).join(", ") || e.text}`).join("; ") || r.foods.map((f) => f.name).join(", ")}. Toplam ${fmt(r.intake)} kcal yemiş, kalan bütçe ~${fmt(b.target - r.intake)} kcal.` : "Bugün için kayıt yok; sohbette yediğini söylediklerini hesaba kat."}
 ${pd ? `Önceki günlerin özeti:\n${pd}` : "Önceki günlerden kayıt yok."}`;
-    const days = PROGRAM.week.map((w, i) => (w ? `${DAY_NAMES[i]}: ${w.title}` : `${DAY_NAMES[i]}: off`)).join("; ");
+    const keepW = weekOffset; weekOffset = 0; // bu haftanın gerçek sırası (off günü ve "yapmadım" kaydırması dahil)
+    const days = weekPlan().map((w, i) => `${DAY_NAMES[i]}: ${w.rest ? "off" : isSkipped(iso(dateFor(i))) ? `yapılmadı (${w.title})` : w.title}`).join("; ");
+    weekOffset = keepW;
     return `${SYS_GENEL}
 
 Kullanıcı hakkında:
@@ -1580,18 +1599,17 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       </div>
       ${histOpen[kind] ? `<div class="thread-list">${histHTML(kind)}</div>` : ""}
       <div class="chat" id="chatBox-${kind}">${chatHTML(kind)}</div>
+      ${pend[kind].length ? `<div class="ask-imgs">${pend[kind].map((im, i) => `<div><img src="${im.url}" alt=""><button data-rm-img="${kind}:${i}" aria-label="Kaldır">${icon("x")}</button></div>`).join("")}</div>` : ""}
+      <div class="composer">
+      <label class="icon-btn" for="chatFile-${kind}" title="Fotoğraf ekle" aria-label="Fotoğraf ekle">${icon("image")}</label>
       <textarea id="chatText-${kind}" class="chat-input" rows="1" enterkeyhint="send" placeholder="${kind === "food"
         ? "Ne yemelisin? Örn: köfte mi lahmacun mu?"
-        : kind === "edit" ? "Örn: Push / pull / karın yapsam mantıklı mı? Dizim sakat." : "Örn: Bugün dizim ağrıyor, antrenman yapmalı mıyım?"}"></textarea>
-      ${pend[kind].length ? `<div class="ask-imgs">${pend[kind].map((im, i) => `<div><img src="${im.url}" alt=""><button data-rm-img="${kind}:${i}" aria-label="Kaldır">${icon("x")}</button></div>`).join("")}</div>` : ""}
-      <div class="edit-actions">
-        <button class="btn primary" data-chat-send="${kind}" ${gemKey() && !busy[kind] ? "" : "disabled"}>${icon("sparkle")} Gönder</button>
-        <label class="btn" for="chatFile-${kind}">Fotoğraf ekle</label>
+        : kind === "edit" ? "Ne değişsin?" : "Aklındakini sor…"}"></textarea>
+      <button class="send" data-chat-send="${kind}" aria-label="Gönder" ${gemKey() && !busy[kind] ? "" : "disabled"}>${icon("send")}</button>
       </div>
       <input type="file" id="chatFile-${kind}" data-chat-file="${kind}" accept="image/*" multiple hidden>
       <div id="chatMsg-${kind}" class="small" style="margin-top:8px">${!gemKey() ? noKeyHint() : ""}</div>
       ${modelSelectHTML(kind)}
-      <div class="usage-line small muted"></div>
     </div>`;
   }
   const noKeyHint = () => `<span class="muted">Bunun için <button class="linkbtn" data-goto="settings">Ayarlar</button>'dan Gemini anahtarını gir.</span>`;
@@ -1735,7 +1753,8 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     return { kcal: n0((work * 0.09 + rst * 0.02) * kg() * 1.1), min: n0(work + rst), sets };
   }
   const workoutCount = () => quickLast.wN || 6;
-  const workoutHint = (c) => `Antrenman: ${c.sets} set (hareket başı ${SETS}×${REPS}) · ~${c.min} dk · ~${fmt(c.kcal)} kcal.`;
+  const workoutHint = (c) => `${c.sets} set · ~${c.min} dk · ~${fmt(c.kcal)} kcal`;
+  const treadHint = (c) => `~${fmt(c.kcal)} kcal`;
   // Günlük adım bant dışıdır (bantta telefon taşınmıyor): banttan düşülmez.
   // Önceki sürümün "bant hariç" düşülmüş kayıtlarını da tam adımla yeniden hesaplar.
   function fixQuickSteps(list) {
@@ -1779,7 +1798,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const wEx = workoutCount();
     const wc = workoutCalc(wEx);
     return `<details class="quick" ${quickOpen ? "open" : ""}>
-      <summary>Hızlı ekle <span class="muted small">Gemini'siz, anında hesaplanır</span></summary>
+      <summary>Hızlı ekle</summary>
       <div class="quick-row drinks">
         ${DRINKS.map((d) => `<div class="q-drink ${cnt(d.id) ? "on" : ""}">
           <button class="q-step" data-quick-drink="${d.id}" data-delta="-1" aria-label="${esc(d.name)} bir azalt" ${cnt(d.id) ? "" : "disabled"}>−</button>
@@ -1788,7 +1807,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         </div>`).join("")}
       </div>
       <div class="quick-row">
-        <label class="q-lbl">Günlük adım</label>
+        <label class="q-lbl" for="qSteps">Günlük adım <span>bant hariç</span></label>
         <input id="qSteps" type="number" inputmode="numeric" placeholder="ör. 11000" value="${stepE ? stepE.acts[0]?.steps || "" : ""}">
         <button class="btn sm" data-quick="steps">${stepE ? "Güncelle" : "Ekle"}</button>
       </div>
@@ -1801,15 +1820,16 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         <select id="qWork">${titles.map((t) => `<option ${t === wSel ? "selected" : ""}>${esc(t)}</option>`).join("")}<option value="__other">Diğer (ağırlık)</option></select>
         <input id="qEx" type="number" inputmode="numeric" class="q-num" value="${wEx}"><span class="q-unit">hareket</span>
         <button class="btn sm" data-quick="workout">Ekle</button>
+        <small id="qWorkK" class="q-note">${workoutHint(wc)}</small>
       </div>`}
       <div class="quick-row">
         <label class="q-lbl">Yürüyüş bandı</label>
         <input id="qInc" type="number" inputmode="decimal" class="q-num" value="${td.inc}"><span class="q-unit">eğim</span>
         <input id="qSpd" type="number" inputmode="decimal" class="q-num" value="${td.spd}"><span class="q-unit">hız</span>
         <input id="qMin" type="number" inputmode="numeric" class="q-num" value="${td.min}"><span class="q-unit">dk</span>
-        <button class="btn sm" data-quick="tread">+ Ekle</button>
+        <button class="btn sm" data-quick="tread">Ekle</button>
+        <small id="qTreadK" class="q-note">${treadHint(tc)}</small>
       </div>
-      <p class="muted small q-hint" id="qHint">${skipped ? "" : `<span id="qWorkK">${workoutHint(wc)}</span> `}<span id="qTreadK">Bant: bu değerlerle ~${fmt(tc.kcal)} kcal.</span> ${planned ? `Programda ${calDate === iso(today) ? "bugün" : "bu gün"}: ${esc(planned)}.` : "Programda bu gün antrenman yok."} Günlük adım bant dışı sayılır, bant ayrıca eklenir.</p>
     </details>`;
   }
   // Ekranın üstünde kısa bildirim: eklendi mi, neden eklenmedi (kaydırılan yerden bağımsız görünür)
@@ -1938,18 +1958,15 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   function previewHTML() {
     const k = previewKey();
     const r = cal[k];
-    return r ? resultHTML(r, k) : `<div class="card cal-result"><div class="cal-result-day">${esc(longDate(k))}</div><p class="muted small" style="margin:6px 0 0">Bu gün için kayıt yok.</p></div>`;
+    return r ? resultHTML(r, k) : "";
   }
   function showPreview(k) {
     calDate = k > iso(today) ? iso(today) : k;
     previewDay = null;
     const y = window.scrollY;
-    renderCal(); restoreDrafts();
+    renderCal();
     window.scrollTo(0, y);
-    requestAnimationFrame(() => {
-      if (cal[calDate]) $("#calResult")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      else { $("#dayCard")?.scrollIntoView({ behavior: "smooth", block: "start" }); $("#calText")?.focus({ preventScroll: true }); }
-    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
   // Günün kalemleri, ait oldukları kayıtla birlikte (adım: sadece en son yazılan geçerli)
   function dayItems(k) {
@@ -2061,26 +2078,31 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     // Yürüyüş en sonda: dökümü açılınca diğer satırlar yerinden oynamaz
     return acts.filter((a) => !a.steps && !isWalk(a)).map(line).join("") + acts.filter((a) => a.steps).map(line).join("") + walksHTML(k, acts.filter(isWalk));
   }
-  function resultHTML(r, k) {
-    const def = r.deficit;
-    const cls = def >= 0 ? "good" : "bad";
-    return `<div class="card cal-result">
-      ${k ? `<div class="cal-result-day">${esc(longDate(k))}${k !== calDate ? ` <button class="linkbtn" data-preview-close>${calDate === iso(today) ? "Bugüne dön" : "Seçili güne dön"}</button>` : ""}</div>` : ""}
-      <div class="cal-big ${cls}"><span>${def >= 0 ? "Kalori açığı" : "Kalori fazlası"}</span><b>${fmt(Math.abs(def))}</b><small>kcal</small></div>
-      <div class="cal-sum">
-        <div><span>Alınan</span><b>${fmt(r.intake)}</b></div>
-        <div><span>Yakılan</span><b>${fmt(r.burn)}</b></div>
-        <div><span>Protein</span><b>${r.manual ? "–" : fmt(r.protein) + " g"}</b></div>
+  // Günün özeti: en üstte, tek bakışta açık + kalan yemek bütçesi
+  function summaryHTML(k) {
+    const r = cal[k], b = budgetInfo(k), eaten = r ? r.intake : 0, left = b.target - eaten, def = r ? r.deficit : 0;
+    return `<section class="card sum">
+      <div class="cal-big ${!r ? "" : def >= 0 ? "good" : "bad"}"><span>${def >= 0 ? "Kalori açığı" : "Kalori fazlası"}</span><b>${r ? fmt(Math.abs(def)) : "–"}</b><small>kcal</small></div>
+      <div class="meter ${left < 0 ? "over" : ""}"><i style="width:${Math.max(0, Math.min(100, Math.round((eaten / b.target) * 100)))}%"></i></div>
+      <div class="meter-txt"><span><b>${fmt(eaten)}</b> / ${fmt(b.target)} kcal yedin</span><span>${left >= 0 ? `${fmt(left)} ${k === iso(today) ? "kaldı" : "altında"}` : `${fmt(-left)} fazla`}</span></div>
+      <div class="sum-3">
+        <div><span>Yakılan</span><b>${r ? fmt(r.burn) : "–"}</b></div>
+        <div><span>Protein</span><b>${!r || r.manual ? "–" : fmt(r.protein) + " g"}</b></div>
+        <div><span>Hedef açık</span><b>${fmt(b.goal)}</b></div>
       </div>
+    </section>`;
+  }
+  function resultHTML(r, k) {
+    const foods = dayItems(k).foods;
+    return `<section class="card cal-result">
       ${r.note ? `<p class="cal-note">${icon("sparkle")} ${esc(r.note)}</p>` : ""}
-      <h3 class="cal-h">Yediklerin</h3>
-      ${(() => { const it = dayItems(k || calDate); return (it.foods.map((f) => itemLine(k || calDate, f, "f", `${f.time && f.time !== "gün sonu" ? `<small class="muted">${esc(f.time)}</small> ` : ""}${esc(f.name)}`)).join("") || `<p class="muted small">Yemek yazılmamış.</p>`) ; })()}
-      <h3 class="cal-h">Yaktıkların</h3>
-      <div class="cal-line"><span>Vücudun günlük temel yakımı <small class="muted">(nefes, sindirim, oturma)</small></span><b>${fmt(r.base)}</b></div>
-      ${burnedHTML(k || calDate)}
-
-      <p class="muted small" style="margin:12px 0 0">Tahmindir, ±%15 sapabilir. Eğilimi takip et: haftalık ~7.700 kcal açık ≈ 1 kg yağ.</p>
-    </div>`;
+      <h3 class="cal-h"><span>Yediklerin</span><b>${fmt(r.intake)}</b></h3>
+      ${foods.map((f) => itemLine(k, f, "f", `${esc(f.name)}${f.time && /^\d/.test(f.time) ? `<small class="line-sub">${esc(f.time)}</small>` : ""}`)).join("") || `<p class="muted small">Yemek yazılmamış.</p>`}
+      <h3 class="cal-h"><span>Yaktıkların</span><b>${fmt(r.burn)}</b></h3>
+      <div class="cal-line"><span>${two("Temel yakım", "nefes, sindirim, oturma")}</span><b>${fmt(r.base)}</b><i class="line-gap"></i></div>
+      ${burnedHTML(k)}
+      <div class="list-foot"><span class="muted small">Tahmindir, ±%15 sapabilir.</span><button class="linkbtn day-del" id="calDel">Günü sil</button></div>
+    </section>`;
   }
 
   // Günlük kayıt: haftalık grafik (Pzt–Paz), oklarla haftalar arası
@@ -2089,7 +2111,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const chatDays = [...new Set(Object.values(threads).flatMap((t) => t.msgs).filter((m) => m.r === "u").map(msgDay))];
     const keys = [...new Set([...Object.keys(cal), ...chatDays])].sort().reverse();
     const calKeys = keys.filter((k) => cal[k]);
-    if (!keys.length) return `<div class="card" id="histCard"><h2>Günlük kayıt</h2><p class="muted small">Henüz kayıt yok.</p></div>`;
+    if (!keys.length) return `<div class="card" id="histCard"><h2>Haftalık gidişat</h2><p class="muted small">Henüz kayıt yok.</p></div>`;
     const sum = (ks) => ks.reduce((s, k) => s + cal[k].deficit, 0);
     const kg = (x) => (Math.abs(x) / 7700).toLocaleString("tr-TR", { maximumFractionDigits: 2 });
     const totLine = (label, ks) => {
@@ -2124,7 +2146,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       </button>`;
     }).join("");
     return `<div class="card" id="histCard">
-      <h2>Günlük kayıt</h2>
+      <h2>Haftalık gidişat</h2>
       <div class="cal-tot">
         ${totLine(histWeek === 0 ? "Bu hafta" : "O hafta", weekKeys)}
         ${totLine("Bu ay", calKeys.filter((k) => k.startsWith(iso(today).slice(0, 7))))}
@@ -2136,7 +2158,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         <button class="icon-btn" data-hist-week="1" aria-label="Sonraki hafta" ${histWeek >= 0 ? "disabled" : ""}>${icon("right")}</button>
       </div>
       <div class="chart weekly">${bars}</div>
-      ${rows || `<p class="muted small" style="margin:10px 0 0">Bu hafta kayıt yok.</p>`}
+      ${rows ? fold("hist", "Gün gün listele", rows) : `<p class="muted small" style="margin:10px 0 0">Bu hafta kayıt yok.</p>`}
     </div>`;
   }
 
@@ -2226,24 +2248,22 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   }
   // Kayıtlar ve toplam alttaki sonuç kartında; burada sadece hesaplanmakta olan notlar görünür
   function dayCardHTML() {
-    const r = cal[calDate];
     const isToday = calDate === iso(today);
     // Gemini'ye yazdığın mesajlar (hızlı eklenenler hariç; onlar alttaki listede) ve hesaplanmakta olanlar
     const msgs = entriesOf(calDate).filter((e) => !e.q);
     const pend = pendingQ.filter((x) => x.k === calDate && (!x.replace || x.err));
-    return `<h2>${isToday ? "Bugünkü kalori" : esc(dayLabel(calDate)) + " kalorisi"}</h2>
-      <div class="ai-box">
-        <div class="ai-head">${icon("sparkle")}<b>Yazarak ekle</b><span class="muted small">Gemini hesaplar</span></div>
-        ${msgs.length || pend.length ? `<div class="entries ai-hist">${msgs.map(entryHTML).join("")}${pend.map(pendingHTML).join("")}</div>`
-          : `<p class="muted small ai-sub">Yediğin, içtiğin ya da yaptığın her şeyi düz yazıyla yaz; kalemlere ayırıp kalorisini hesaplar. Saat yazmazsan şu anki saat kullanılır.</p>`}
-        <textarea id="calText" class="chat-input" rows="2" placeholder="${isToday ? "Örn: 10:00 2 yumurta, 1 dilim peynir, 5 zeytin" : "Örn: Öğlen tavuk döner dürüm ve ayran"}"></textarea>
-        <button class="btn primary block ai-go" id="calGo" ${gemKey() ? "" : "disabled"}>${icon("sparkle")} Gemini ile hesapla ve ekle</button>
-        <div id="calMsg" class="small" style="margin-top:8px">${!gemKey() ? noKeyHint() : ""}</div>
+    return `<section class="card add">
+        <h2>${isToday ? "Ne yedin, ne yaptın?" : esc(dayLabel(calDate)) + " için ekle"}</h2>
+        <div class="composer">
+          <textarea id="calText" class="chat-input" rows="1" enterkeyhint="send" aria-label="Yediğini ya da yaptığını yaz" placeholder="${isToday ? "Örn: 2 yumurta, 1 dilim peynir" : "Örn: Öğlen tavuk döner ve ayran"}"></textarea>
+          <button class="send" id="calGo" aria-label="Hesapla ve ekle" ${gemKey() ? "" : "disabled"}>${icon("send")}</button>
+        </div>
+        <div id="calMsg" class="small">${!gemKey() ? noKeyHint() : ""}</div>
+        ${pend.length ? `<div class="entries">${pend.map(pendingHTML).join("")}</div>` : ""}
+        ${msgs.length ? fold("msgs", `Yazdıkların <span class="count">${msgs.length}</span>`, `<div class="entries">${msgs.map(entryHTML).join("")}</div>`) : ""}
         ${modelSelectHTML("entry")}
-        <div class="usage-line small muted"></div>
-      </div>
-      ${quickHTML()}
-      ${r ? `<button class="btn block day-del" id="calDel">${icon("trash")} Günün kaydını sil</button>` : ""}`;
+      </section>
+      ${quickHTML()}`;
   }
 
   // Ekran her yenilendiğinde yarım kalan yazılar (taslaklar) geri gelsin
@@ -2272,8 +2292,11 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       </div>
       ${!isToday ? `<button class="btn block today-btn" id="goToday">${icon("calendar")} Bugüne dön</button>` : ""}
       <div id="syncNote" class="sync-note small"></div>
-      <div class="card" id="dayCard">${dayCardHTML()}</div>
-      <div id="calResult">${previewHTML()}</div>
+      <div class="cal-grid">
+        <div id="calSum">${summaryHTML(previewKey())}</div>
+        <div id="dayCard">${dayCardHTML()}</div>
+        <div id="calResult">${previewHTML()}</div>
+      </div>
       ${historyHTML()}` : ""}
       ${!profileOk() || $("#view-cal").dataset.editProfile ? `
       <div class="card">
@@ -2459,7 +2482,6 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       return;
     }
     if (t.dataset.histWeek) { histWeek = Math.min(0, histWeek + +t.dataset.histWeek); $("#histCard").outerHTML = historyHTML(); return; }
-    if (t.dataset.previewClose != null) { showPreview(calDate); return; }
     if (t.id === "goToday") { const y = window.scrollY; calDate = iso(today); previewDay = null; renderCal(); restoreDrafts(); window.scrollTo(0, y); return; }
   });
   $("#view-cal").addEventListener("keydown", (ev) => {
@@ -2475,7 +2497,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     }
     if (!["qInc", "qSpd", "qMin"].includes(ev.target.id)) return;
     const c = treadCalc(numIn("qInc"), numIn("qSpd"), numIn("qMin"));
-    const h = $("#qTreadK"); if (h) h.textContent = `Bant: bu değerlerle ~${fmt(c.kcal)} kcal.`;
+    const h = $("#qTreadK"); if (h) h.textContent = treadHint(c);
   });
   $("#view-cal").addEventListener("change", async (ev) => {
     if (ev.target.id === "calDate" && ev.target.value) { calDate = ev.target.value > iso(today) ? iso(today) : ev.target.value; previewDay = null; renderCal(); }
@@ -2665,7 +2687,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   const THEME_KEY = "fitness-theme";
   function applyTheme(t) {
     document.documentElement.dataset.theme = t;
-    document.querySelector('meta[name="theme-color"]').content = t === "dark" ? "#000000" : "#f2f2f7";
+    document.querySelector('meta[name="theme-color"]').content = t === "dark" ? "#0f1012" : "#f6f6f4";
     const b = $("#themeBtn");
     b.innerHTML = icon(t === "dark" ? "sun" : "moon");
     b.setAttribute("aria-label", t === "dark" ? "Açık moda geç" : "Koyu moda geç");
@@ -2684,23 +2706,9 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
 
   // ---------- Views ----------
   const VIEWS = { plan: "Antrenman", cal: "Kalori", chat: "Sohbet", edit: "Programı düzenle", settings: "Ayarlar" };
-  // Alt menü: aşağı kaydırınca gizlenir, yukarı kaydırınca ya da sayfa sonunda geri gelir; yazarken (klavye açıkken) gizli
-  let lastY = window.scrollY, navHidden = false;
-  const setNav = (h) => { if (h !== navHidden) { navHidden = h; document.body.classList.toggle("nav-hidden", h); } };
-  window.addEventListener("scroll", () => {
-    const y = window.scrollY, dy = y - lastY;
-    if (Math.abs(dy) < 10) return;
-    const atEnd = window.innerHeight + y >= document.documentElement.scrollHeight - 40;
-    setNav(dy > 0 && y > 80 && !atEnd);
-    lastY = y;
-  }, { passive: true });
-  const isField = (el) => el && el.matches?.("input:not([type=checkbox]):not([type=radio]), textarea, select");
-  document.addEventListener("focusin", (e) => { if (isField(e.target)) document.body.classList.add("field-focus"); });
-  document.addEventListener("focusout", (e) => { if (isField(e.target)) document.body.classList.remove("field-focus"); });
 
   function showView(v) {
     view = v;
-    setNav(false);
     document.querySelectorAll(".tabbar button").forEach((b) => b.classList.toggle("active", b.dataset.view === v));
     Object.keys(VIEWS).forEach((k) => ($("#view-" + k).hidden = k !== v));
     document.body.dataset.view = v;
@@ -2746,7 +2754,6 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     if (view === "settings") renderSettings();
     if (view === "chat") renderChatView();
   }
-  $("#todayLabel").textContent = "Bugün, " + today.toLocaleDateString("tr-TR", { day: "numeric", month: "long" });
   // Yenileyince en son açık sekmede kal
   let startView = "plan";
   try { const lv = localStorage.getItem("fitness-view"); if (VIEWS[lv]) startView = lv; } catch {}

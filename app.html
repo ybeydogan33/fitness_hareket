@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f2f2f7">
+  <meta name="theme-color" content="#f6f6f4">
   <script src="theme.js?v=1"></script>
   <meta name="color-scheme" content="light dark">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -13,6 +13,7 @@
 </head>
 <body data-view="plan">
   <nav class="tabbar" aria-label="Menü">
+    <div class="nav-brand">Antrenman Takip</div>
     <button data-view="plan" data-icon="calendar" class="active"><span>Program</span></button>
     <button data-view="cal" data-icon="flame"><span>Kalori</span></button>
     <button data-view="chat" data-icon="chat"><span>Sohbet</span></button>
@@ -21,13 +22,10 @@
   </nav>
 
   <header class="appbar">
-    <button id="themeBtn" class="icon-btn theme-btn" aria-label="Açık / koyu mod"></button>
     <div class="appbar-row">
-      <div class="titles">
-        <div class="eyebrow" id="todayLabel"></div>
-        <h1 id="pageTitle">Antrenman</h1>
-      </div>
+      <h1 id="pageTitle">Antrenman</h1>
       <div id="weekLabel" class="week"></div>
+      <button id="themeBtn" class="icon-btn theme-btn" aria-label="Açık / koyu mod"></button>
     </div>
     <nav id="dayTabs" class="days" aria-label="Günler"></nav>
     <div id="offBar" class="off-bar"></div>
@@ -59,7 +57,7 @@
           <li>Profil, gün sonu kayıtları, sohbetler ve fotoğraflar sunucuda saklanır: telefon ve bilgisayarda aynı görünür, tarayıcı temizlense de silinmez. Gemini anahtarı ise her cihazda bir kere girilir.</li>
           <li>Görsele dokununca animasyon durur/başlar. "Video" YouTube'da hareketin anlatımını arar.</li>
           <li>Off gününü değiştirmek için günlerin altındaki <b>Değiştir</b>'e bas. Seçim o hafta için geçerli, sonraki haftalar da sen değiştirene kadar aynı kalır. Diğer günler sırayla kayar.</li>
-          <li>Antrenmana gitmediğin günü seçip off satırındaki <b>yapmadım</b> düğmesine bas (Kalori'deki Antrenman satırında da var). Diğer günler kaymaz. O güne antrenman eklenemez; yürüyüş ve adım eklenebilir.</li>
+          <li>Antrenmana gitmediğin günü seçip off satırındaki <b>yapmadım</b> düğmesine bas (Kalori'deki Antrenman satırında da var). O antrenman kaybolmaz: sıradaki antrenman gününe kayar, arkasındakiler de birer gün ileri gider. O güne antrenman eklenemez; yürüyüş ve adım eklenebilir.</li>
           <li><b>Düzenle</b> sekmesinde ne değişsin, normal yazarak Gemini'ye söyleyebilirsin ("Salı dips yerine başka hareket koy" gibi). Önizlemeyi kontrol edip Kaydet'e bas.</li>
           <li>Program değişince <b>Düzenle</b> sekmesinden yeni programı şablona göre yapıştır ve kaydet. Program GitHub'daki <code>program.json</code> dosyasında saklanır.</li>
         </ul>

@@ -36,14 +36,14 @@ $h = function ($s) { return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'); 
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f6f6f4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f1012" media="(prefers-color-scheme: dark)">
   <meta name="color-scheme" content="light dark">
   <meta name="robots" content="noindex">
   <title>Giriş · Antrenman Takip</title>
   <style>
-    :root { color-scheme: light dark; --bg:#f2f2f7; --surface:#fff; --surface-2:#fff; --line:transparent; --line-2:transparent; --text:#000; --muted:rgba(60,60,67,.6); --accent:#007aff; --accent-ink:#fff; --danger:#ff3b30; }
-    @media (prefers-color-scheme: dark) { :root { --bg:#000; --surface:#1c1c1e; --surface-2:#2c2c2e; --text:#fff; --muted:rgba(235,235,245,.6); --accent:#0a84ff; --danger:#ff453a; } }
+    :root { color-scheme: light dark; --bg:#f6f6f4; --surface:#fff; --surface-2:#fff; --line:rgba(24,25,28,.09); --line-2:rgba(24,25,28,.14); --text:#18191c; --muted:#6c6e74; --accent:#18191c; --accent-ink:#fff; --danger:#c8372d; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#0f1012; --surface:#18191c; --surface-2:#212327; --line:rgba(255,255,255,.08); --line-2:rgba(255,255,255,.15); --text:#f2f2f0; --muted:#93959b; --accent:#f2f2f0; --accent-ink:#131416; --danger:#ef7268; } }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
     body { font: 16px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased;
