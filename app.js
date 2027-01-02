@@ -334,6 +334,8 @@
       const on = isSkipped(k);
       $("#offBar").innerHTML += `<button class="chip skip-chip ${on ? "on" : ""}" data-skip="${k}" data-on="${on ? 0 : 1}" aria-pressed="${on}" aria-label="${DAY_NAMES[selected]}: antrenman yapmadım">${icon("x")} Yapmadım</button>`;
     }
+    // Başka gün ya da hafta açıkken
+    if (weekOffset !== 0 || selected !== todayIdx) $("#offBar").innerHTML += `<button class="chip today-chip" data-plan-today>${icon("calendar")} Bugüne dön</button>`;
   }
   $("#dayTabs").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-i]");
@@ -386,7 +388,10 @@
     $("#sheet").classList.remove("open");
     setTimeout(() => ($("#sheet").hidden = true), 200);
   }
-  $("#offBar").addEventListener("click", (e) => { if (e.target.closest("[data-off-open]")) openSheet(); });
+  $("#offBar").addEventListener("click", (e) => {
+    if (e.target.closest("[data-off-open]")) openSheet();
+    if (e.target.closest("[data-plan-today]")) { weekOffset = 0; selected = todayIdx; renderAll(); window.scrollTo({ top: 0, behavior: "smooth" }); }
+  });
   $("#sheet").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-off]");
     if (b) {
@@ -1015,9 +1020,9 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
   // Sunucu yoksa (localhost) bu cihazda saklanır.
   let server = null; // null: bilinmiyor, true/false
   let syncErr = "";
-  async function api(a, body) {
+  async function api(a, body, opts = {}) {
     const r = await fetch("api.php?a=" + a, body
-      ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
+      ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), ...opts }
       : { cache: "no-store" });
     const j = await r.json().catch(() => null);
     if (r.status === 401 && j?.e === "login") { location.href = "./"; throw new Error("Giriş gerekiyor"); }
@@ -1198,9 +1203,9 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
   // Sekmeye/uygulamaya geri dönünce sunucudan yenile (diğer cihazda yazılanlar gelsin)
   let lastSync = Date.now();
   function resync() {
-    if (Date.now() - lastSync < 4000 || busy.food || busy.genel) return;
+    if (Date.now() - lastSync < 4000 || busy.food || busy.genel || busy.edit) return;
     lastSync = Date.now();
-    syncLoad();
+    syncLoad().then(resumeChats);
   }
   const imgURL = (x) => (x.startsWith("data:") ? x : "api.php?a=img&id=" + x);
   function renderSync() {
@@ -1379,23 +1384,76 @@ Sadece şu JSON'u döndür:
     return open.length ? open : chain;
   }
 
-  async function gemini(sys, parts, temperature = 0.2, contents = null, json = true, liteFirst = false, task = "") {
+  // Soruyu sunucu sorar: sayfa kapansa da sürer, cevap orada bekler. Aynı iş numarasıyla tekrar sorulunca hazır cevap gelir.
+  // null dönerse (sunucu ulaşamadı, iş yarıda kesildi) tarayıcı kendisi sorar.
+  const sleep = (t) => new Promise((res) => setTimeout(res, t));
+  async function askServer(job, models, body) {
+    const small = new Blob([JSON.stringify(body)]).size < 55000; // küçük istek, sayfa hemen kapansa da gider
+    let r = null, miss = 0;
+    try { r = await api("ask", { job, models, body }, small ? { keepalive: true } : {}); } catch { /* bağlantı koptu: iş sunucuda sürüyor olabilir, sor */ }
+    for (let i = 0; i < 120; i++) {
+      if (r?.s === "done" || r?.s === "err") return r.fallback ? null : r;
+      if (i && (r?.s === "none" || r?.s === "dead")) return null;
+      await sleep(i ? 2500 : 400);
+      try { r = await api("job&id=" + job); miss = 0; } catch { r = null; if (++miss >= 6) return null; }
+    }
+    return null;
+  }
+  let lastAt = 0; // son cevabın hazır olduğu an (iki cihaz aynı cevabı alırsa aynı zamanla kaydedilir)
+
+  async function gemini(sys, parts, temperature = 0.2, contents = null, json = true, liteFirst = false, task = "", job = "") {
     let lastErr = null;
     const full = [];
     const busy = []; // o an yoğun (503 vb.) olan modeller
     lastNote = "";
-    for (const model of await modelChain(liteFirst, task)) {
+    const models = await modelChain(liteFirst, task);
+    const body = {
+      systemInstruction: { parts: [{ text: sys }] },
+      contents: contents || [{ role: "user", parts }],
+      generationConfig: json ? { responseMimeType: "application/json", temperature } : { temperature },
+    };
+    const finish = (model, j, count, at) => {
+      const used = resolveModel(model, j.modelVersion);
+      if (count) countUse(used);
+      lastModel = used;
+      lastAt = at;
+      lastNote = full.length ? `${shortModel(full[0])} kotası doldu, ${shortModel(model)} ile cevaplandı.`
+        : busy.length ? `${shortModel(busy[0])} şu an çok yoğundu, ${shortModel(model)} ile cevaplandı.` : "";
+      const out = (j.candidates?.[0]?.content?.parts || []).map((x) => x.text || "").join("");
+      if (!json) { if (!out.trim()) throw new Error("Boş cevap geldi, tekrar dene"); return out; }
+      return JSON.parse(out.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+    };
+    const fail = () => {
+      if (lastErr?.quota) return new Error(lastErr.daily
+        ? `Bugünkü ücretsiz Gemini kotası doldu (denenen: ${[...new Set(full.map(shortModel))].join(", ")}). Türkiye saatiyle ${resetText()}'de yenilenir`
+        : "Dakikalık istek limiti doldu, 1 dakika sonra tekrar dene");
+      if (busy.length) return new Error("Gemini modellerinin hepsi şu an çok yoğun (Google tarafında geçici bir durum), birkaç dakika sonra tekrar dene");
+      return lastErr || new Error("Gemini'ye ulaşılamadı");
+    };
+    if (server && job) {
+      const r = await askServer(job, models, body);
+      if (r) {
+        for (const e of r.log || []) {
+          if (e.s === 429) {
+            const q = quotaInfo(e.j);
+            if (!r.seen) countUse(e.m, { inc: false, limit: q.limit, full: q.daily });
+            full.push(e.m);
+            lastErr = Object.assign(new Error("quota"), { quota: true, daily: q.daily });
+          } else if (e.s >= 500) busy.push(e.m);
+          else lastErr = new Error("Model bulunamadı");
+        }
+        if (r.s === "done") return finish(r.m, r.j, !r.seen, r.at);
+        throw fail();
+      }
+    }
+    for (const model of models) {
       for (let attempt = 0; attempt < 2; attempt++) {
         let r;
         try {
           r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": gemKey() },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: sys }] },
-            contents: contents || [{ role: "user", parts }],
-            generationConfig: json ? { responseMimeType: "application/json", temperature } : { temperature },
-          }),
+          body: JSON.stringify(body),
           });
         } catch {
           // Bağlantı koptu: bir kez daha dene, olmazsa sıradaki modele geç
@@ -1428,28 +1486,15 @@ Sadece şu JSON'u döndür:
           if (r.status === 413) throw new Error("Görsel çok büyük");
           throw new Error(m || "Gemini hatası " + r.status);
         }
-        const used = resolveModel(model, j.modelVersion);
-        countUse(used);
-        lastModel = used;
-        if (full.length) lastNote = `${shortModel(full[0])} kotası doldu, ${shortModel(model)} ile cevaplandı.`;
-        else if (busy.length) lastNote = `${shortModel(busy[0])} şu an çok yoğundu, ${shortModel(model)} ile cevaplandı.`;
-        const out = (j.candidates?.[0]?.content?.parts || []).map((x) => x.text || "").join("");
-        if (!json) { if (!out.trim()) throw new Error("Boş cevap geldi, tekrar dene"); return out; }
-        return JSON.parse(out.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+        return finish(model, j, true, Date.now());
       }
     }
-    if (lastErr?.quota) {
-      throw new Error(lastErr.daily
-        ? `Bugünkü ücretsiz Gemini kotası doldu (denenen: ${[...new Set(full.map(shortModel))].join(", ")}). Türkiye saatiyle ${resetText()}'de yenilenir`
-        : "Dakikalık istek limiti doldu, 1 dakika sonra tekrar dene");
-    }
-    if (busy.length) throw new Error("Gemini modellerinin hepsi şu an çok yoğun (Google tarafında geçici bir durum), birkaç dakika sonra tekrar dene");
-    throw lastErr || new Error("Gemini'ye ulaşılamadı");
+    throw fail();
   }
   const profileLine = () => `Profil: ${profile.sex === "e" ? "Erkek" : "Kadın"}, ${profile.age} yaş, ${profile.height} cm, ${profile.weight} kg. Hiç hareket etmeden günlük yakımı ~${fmt(baseBurn(profile))} kcal.`;
-  function askEntry(k, text, skipId) {
+  function askEntry(k, text, skipId, job) {
     const prev = (cal[k]?.entries || []).filter((e) => e.id !== skipId).map((e) => `- ${e.text} → ${[...e.foods.map((f) => `${f.name} ${f.kcal} kcal`), ...e.acts.map((a) => `${a.name} −${a.kcal} kcal`)].join(", ") || "kalem yok"}`).join("\n");
-    return gemini(SYS, [{ text: `${profileLine()}\nTarih: ${longDate(k)}. Şu an saat: ${hhmmNow()}.\n\nO günün önceki kayıtları:\n${prev || "(henüz yok)"}${isSkipped(k) ? "\n\nKullanıcı bu gün ağırlık antrenmanı YAPMADIĞINI işaretledi: ağırlık antrenmanı ya da ağırlık hareketi kalemi ekleme, notta geçiyorsa note'ta \"Bu gün yapmadım olarak işaretli\" de. Yürüyüş, bant ve adım normal eklenir." : ""}\n\nYENİ NOT:\n${text}` }], 0.2, null, true, false, "entry"); // kalori hesabı: en iyi model (önce Flash)
+    return gemini(SYS, [{ text: `${profileLine()}\nTarih: ${longDate(k)}. Şu an saat: ${hhmmNow()}.\n\nO günün önceki kayıtları:\n${prev || "(henüz yok)"}${isSkipped(k) ? "\n\nKullanıcı bu gün ağırlık antrenmanı YAPMADIĞINI işaretledi: ağırlık antrenmanı ya da ağırlık hareketi kalemi ekleme, notta geçiyorsa note'ta \"Bu gün yapmadım olarak işaretli\" de. Yürüyüş, bant ve adım normal eklenir." : ""}\n\nYENİ NOT:\n${text}` }], 0.2, null, true, false, "entry", job); // kalori hesabı: en iyi model (önce Flash)
   }
   const hhmmNow = () => new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
 
@@ -1511,7 +1556,7 @@ Sadece şu JSON'u döndür:
   function budgetInfo(k = calDate) {
     const goal = +profile.goal || 500;
     const r = cal[k];
-    const target = baseBurn(profile) + 300 - goal; // ortalama bir günde ~300 kcal ek hareket varsayımı
+    const target = (r ? r.burn : baseBurn(profile)) - goal; // o gün gerçekten yaktığına göre: hareket eklendikçe artar
     return { goal, target, eaten: r ? r.intake : null };
   }
   // Önceki günlerin kısa özeti (sohbetin bağlamı için)
@@ -1567,7 +1612,7 @@ ${names}`;
 
 Bağlam:
 ${profileLine()}
-Günlük kalori açığı hedefi: ${b.goal} kcal. Buna göre günlük yemesi gereken yaklaşık: ${fmt(b.target)} kcal.
+Günlük kalori açığı hedefi: ${b.goal} kcal. Bugün şu ana kadar yaktığına göre yiyebileceği toplam: ${fmt(b.target)} kcal (adım, yürüyüş, antrenman ekledikçe artar).
 Şu an: ${now}. Bugünkü antrenman: ${todayWorkout() || "bilinmiyor"}.
 ${r ? `Bugünün kaydı (yazdığı sırayla): ${(r.entries || []).map((e) => `${e.foods.map((f) => f.name).join(", ") || e.text}`).join("; ") || r.foods.map((f) => f.name).join(", ")}. Toplam ${fmt(r.intake)} kcal yemiş, kalan bütçe ~${fmt(b.target - r.intake)} kcal.` : "Bugün için kayıt yok; sohbette yediğini söylediklerini hesaba kat."}
 ${pd ? `Önceki günlerin özeti:\n${pd}` : "Önceki günlerden kayıt yok."}`;
@@ -1580,7 +1625,7 @@ Kullanıcı hakkında:
 ${profileOk() ? profileLine() : "(profil girilmemiş)"}
 Kilo veriyor; günlük kalori açığı hedefi ${b.goal} kcal. Haftalık program: ${days}. Sabah ve antrenman sonrası eğimli yürüyüş yapıyor.
 Şu an: ${now}. Bugünkü antrenman: ${todayWorkout() || "bilinmiyor"}.
-Günlük yemesi gereken yaklaşık: ${fmt(b.target)} kcal. ${r ? `Bugün kayıtlı: ${(r.entries || []).map((e) => `${e.foods.map((f) => f.name).join(", ") || e.text}`).join("; ") || r.foods.map((f) => f.name).join(", ")} — toplam ${fmt(r.intake)} kcal; kalan bütçe ~${fmt(b.target - r.intake)} kcal.` : "Bugün için kalori kaydı yok."}
+Bugün şu ana kadar yaktığına göre yiyebileceği toplam: ${fmt(b.target)} kcal (adım, yürüyüş, antrenman ekledikçe artar). ${r ? `Bugün kayıtlı: ${(r.entries || []).map((e) => `${e.foods.map((f) => f.name).join(", ") || e.text}`).join("; ") || r.foods.map((f) => f.name).join(", ")} — toplam ${fmt(r.intake)} kcal; kalan bütçe ~${fmt(b.target - r.intake)} kcal.` : "Bugün için kalori kaydı yok."}
 ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   }
 
@@ -1628,24 +1673,64 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     pend[kind] = [];
     saveThread(t.id);
     rerenderChat(kind, true);
-    const contents = await chatContents(t.msgs);
-    if (kind === "food") {
-      const d = await gemini(sysFor(kind), null, 0.4, contents, true, true, "food"); // Ne yesem?: önce Flash-Lite, Flash hakkı kalori hesabına kalsın
-      t.msgs.push({ r: "m", d: { answer: noStamp(d.answer), options: Array.isArray(d.options) ? d.options : [], tip: String(d.tip || "") }, model: lastModel, ts: Date.now() });
-    } else if (kind === "edit") {
-      const r = await gemini(sysFor(kind), null, 0.4, contents, true, false, "edit");
-      const m = { r: "m", x: noStamp(r.reply), model: lastModel, ts: Date.now() };
-      if (r.program && String(r.program).trim()) {
+    await answerThread(kind, t);
+  }
+  // Cevap bekleyen son soru ve sunucudaki iş numarası
+  const openAsk = (t) => { const m = t.msgs[t.msgs.length - 1]; return m && m.r === "u" ? m : null; };
+  const askJob = (t, q) => `c-${t.id}-${q.ts}`;
+  const ASK_FAILED_KEY = "fitness-ask-failed"; // cevabı alınamayanlar: sayfa her açıldığında kendiliğinden yeniden sorulmasın
+  const askFailed = new Set(readJSON(ASK_FAILED_KEY) || []);
+  async function answerThread(kind, t) {
+    const q = openAsk(t);
+    if (!q) return;
+    const job = askJob(t, q);
+    busy[kind] = t.id;
+    try {
+      const contents = await chatContents(t.msgs);
+      let m, r = null;
+      if (kind === "food") {
+        const d = await gemini(sysFor(kind), null, 0.4, contents, true, true, "food", job); // Ne yesem?: önce Flash-Lite, Flash hakkı kalori hesabına kalsın
+        m = { r: "m", d: { answer: noStamp(d.answer), options: Array.isArray(d.options) ? d.options : [], tip: String(d.tip || "") }, model: lastModel, ts: lastAt };
+      } else if (kind === "edit") {
+        r = await gemini(sysFor(kind), null, 0.4, contents, true, false, "edit", job);
+        m = { r: "m", x: noStamp(r.reply), model: lastModel, ts: lastAt };
+      } else {
+        const x = await gemini(sysFor(kind), null, 0.7, contents, false, true, "genel", job); // Sohbet: önce Flash-Lite
+        m = { r: "m", x: noStamp(x), model: lastModel, ts: lastAt };
+      }
+      const live = threads[t.id]; // bu sırada eşitlenmiş ya da silinmiş olabilir
+      if (!live || live.msgs.some((x) => x.r === "m" && x.ts > q.ts)) return; // cevap başka cihazdan gelmiş
+      if (r?.program && String(r.program).trim()) {
         const res = parseProgram(String(r.program));
         if (res.errors.length) m.x += "\n\n(Önerdiğim program şablona uymadı, uygulanmadı. Tekrar \"uygula\" yazabilirsin.)";
-        else { applyProposal(String(r.program), r.targets); m.applied = 1; }
+        else { if (!$("#progText")) renderEdit(); applyProposal(String(r.program), r.targets); m.applied = 1; }
       }
-      t.msgs.push(m);
-    } else {
-      const x = await gemini(sysFor(kind), null, 0.7, contents, false, true, "genel"); // Sohbet: önce Flash-Lite
-      t.msgs.push({ r: "m", x: noStamp(x), model: lastModel, ts: Date.now() });
+      m.ts = Math.max(m.ts, q.ts + 1); // sunucu saati geride olsa da cevap sorunun altında kalsın
+      live.msgs.push(m);
+      saveThread(live.id);
+    } catch (e) {
+      askFailed.add(job);
+      localStorage.setItem(ASK_FAILED_KEY, JSON.stringify([...askFailed].slice(-30)));
+      throw e;
     }
-    saveThread(t.id);
+  }
+  const askError = (e) => "Cevap alınamadı: " + (e instanceof SyntaxError ? "Gemini'nin cevabı okunamadı, tekrar dene" : e.message) + ". Mesajın kaydedildi; tekrar sormak için yeniden gönder.";
+  // Sayfa kapanınca yarım kalan sorular: cevap sunucuda hazırsa alınır, sürüyorsa beklenir, hiç sorulamadıysa yeniden sorulur
+  function resumeChats() {
+    if (!gemKey()) return;
+    for (const t of Object.values(threads)) {
+      const q = openAsk(t), kind = t.kind;
+      if (!q || busy[kind] || Date.now() - q.ts > 6 * 36e5 || askFailed.has(askJob(t, q))) continue;
+      busy[kind] = t.id;
+      rerenderChat(kind);
+      let err = null;
+      answerThread(kind, t).catch((e) => { err = e; }).then(() => {
+        busy[kind] = false;
+        rerenderChat(kind, !err && active[kind] === t.id);
+        if (err) chatMsg(kind, askError(err), "bad");
+        resumeChats(); // aynı türde bekleyen başka sohbet varsa
+      });
+    }
   }
 
   // Fotoğrafı küçültüp base64'e çevir (en uzun kenar 1280 px)
@@ -1713,7 +1798,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
             <span class="msg-time">${m.meal ? esc(m.meal) + " · " : ""}${hhmm(m.ts)}</span></div></div>`
         : `<div class="msg ai">${m.d ? askResultHTML(m.d) : `<div class="ai-text">${textHTML(noStamp(m.x))}${m.applied ? `<div class="applied-tag">✓ Programa uygulandı · aşağıda kontrol et, Kaydet'e bas</div>` : ""}</div>`}<span class="msg-time">${hhmm(m.ts)}${m.model ? " · " + esc(shortModel(m.model)) : ""}</span></div>`;
     }
-    if (busy[kind]) html += `<div class="msg ai"><p class="cal-note typing">${icon("sparkle")} Gemini düşünüyor…</p></div>`;
+    if (busy[kind] === true || (t && busy[kind] === t.id)) html += `<div class="msg ai"><p class="cal-note typing">${icon("sparkle")} Gemini düşünüyor…</p></div>`;
     return html;
   }
   function threadRange(t) {
@@ -1883,7 +1968,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       } catch (e) {
         busy[kind] = false;
         rerenderChat(kind, true);
-        chatMsg(kind, "Cevap alınamadı: " + (e instanceof SyntaxError ? "Gemini'nin cevabı okunamadı, tekrar dene" : e.message) + ". Mesajın kaydedildi; tekrar sormak için yeniden gönder.", "bad");
+        chatMsg(kind, askError(e), "bad");
       }
     }
   });
@@ -2279,8 +2364,13 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   // Günün özeti: en üstte, tek bakışta
   function summaryHTML(k) {
     const r = cal[k], def = r ? r.deficit : 0;
+    const b = budgetInfo(k), left = b.target - (r ? r.intake : 0), isToday = k === iso(today);
+    const goal = isToday
+      ? (left > 0 ? ["", `Hedefin için bugün <b>${fmt(left)} kcal</b> daha yiyebilirsin`] : ["miss", "Bugünkü yemek hakkın doldu"])
+      : r ? (def >= b.goal ? ["hit", `${icon("check")} ${fmt(b.goal)} kcal açık hedefi tuttu`] : ["miss", `${fmt(b.goal)} kcal açık hedefi tutmadı`]) : null;
     return `<section class="card sum">
       <div class="cal-big ${!r ? "" : def >= 0 ? "good" : "bad"}"><span>${def >= 0 ? "Kalori açığı" : "Kalori fazlası"}</span><b>${r ? fmt(Math.abs(def)) : "–"}</b><small>kcal</small></div>
+      ${goal ? `<p class="goal-line ${goal[0]}">${goal[1]}</p>` : ""}
       <div class="sum-3">
         <div><span>Alınan</span><b>${r ? fmt(r.intake) : "–"}</b></div>
         <div><span>Yakılan</span><b>${r ? fmt(r.burn) : "–"}</b></div>
@@ -2378,7 +2468,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       let item;
       while ((item = pendingQ.find((x) => !x.err))) {
         try {
-          const data = await askEntry(item.k, item.text, item.replace);
+          const data = await askEntry(item.k, item.text, item.replace, `e-${item.id}${item.again ? "-" + item.again : ""}`);
           if (!pendingQ.some((x) => x.id === item.id)) continue; // bu sırada vazgeçildi
           const e = entryFrom(item.text, data, item.ts);
           const list = entriesOf(item.k);
@@ -2592,7 +2682,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     }
     if (t.dataset.pendRetry) {
       const x = pendingQ.find((y) => y.id === t.dataset.pendRetry);
-      if (x) { delete x.err; savePending(); renderCal(); restoreDrafts(); processQueue(); }
+      if (x) { delete x.err; x.again = (x.again || 0) + 1; savePending(); renderCal(); restoreDrafts(); processQueue(); }
       return;
     }
     if (t.dataset.pendDel) {
@@ -2967,7 +3057,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   showView(startView);
   renderAll();
   loadRemote();
-  syncLoad().then(() => { processQueue(); fillModels(); });
+  syncLoad().then(() => { processQueue(); resumeChats(); fillModels(); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { loadRemote(); resync(); } });
   window.addEventListener("focus", resync);
 })();

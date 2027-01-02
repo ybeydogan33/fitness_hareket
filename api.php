@@ -6,7 +6,7 @@ header('Cache-Control: no-store');
 
 // Veri klasörü ve giriş kontrolü auth.php'de (site kökünün dışı, web'den erişilemez)
 require __DIR__ . '/auth.php';
-foreach (['chats', 'img', 'threads'] as $d) if (!is_dir("$base/$d")) @mkdir("$base/$d", 0700, true);
+foreach (['chats', 'img', 'threads', 'jobs'] as $d) if (!is_dir("$base/$d")) @mkdir("$base/$d", 0700, true);
 
 function out($x, $code = 200) { http_response_code($code); echo json_encode($x, JSON_UNESCAPED_UNICODE); exit; }
 function rj($f, $def) { if (!is_file($f)) return $def; $j = json_decode(file_get_contents($f), true); return $j === null ? $def : $j; }
@@ -15,6 +15,17 @@ function wj($f, $x) {
   if (file_put_contents($tmp, json_encode($x, JSON_UNESCAPED_UNICODE)) === false) out(['e' => 'Sunucuya yazılamadı'], 500);
   rename($tmp, $f);
 }
+function ms() { return round(microtime(true) * 1000); }
+// Arka plan işleri (Gemini soruları): jobs/<id>.json → { s: run|done|err, at, m, j, log }
+function jobOk($id) { return is_string($id) && preg_match('/^[a-z0-9-]{5,90}$/', $id); }
+function jobRead($f) {
+  $x = rj($f, null);
+  if (!is_array($x)) return ['s' => 'none'];
+  if (($x['s'] ?? '') === 'run' && ms() - ($x['at'] ?? 0) > 240000) return ['s' => 'dead']; // sunucu işi yarıda kesmiş
+  return $x;
+}
+// Hazır cevabı ver; ilk kez okunuyorsa kullanım sayacı bir kere işlensin diye "seen" işaretlenir
+function jobGive($f, $x) { if (($x['s'] ?? '') === 'done' && empty($x['seen'])) wj($f, ['seen' => 1] + $x); out($x); }
 function dateOk($d) { return is_string($d) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $d); }
 
 $a = $_GET['a'] ?? '';
@@ -54,6 +65,12 @@ if ($method === 'GET' && $a === 'load') {
     'settings' => (object) rj("$base/settings.json", []),
     'usage' => (object) rj("$base/usage.json", []),
   ]);
+}
+
+if ($method === 'GET' && $a === 'job') {
+  $id = $_GET['id'] ?? '';
+  if (!jobOk($id)) out(['e' => 'id'], 400);
+  jobGive("$base/jobs/$id.json", jobRead("$base/jobs/$id.json"));
 }
 
 if ($method !== 'POST') out(['e' => 'method'], 405);
@@ -139,6 +156,7 @@ switch ($a) {
     $del[$id] = round(microtime(true) * 1000);
     wj("$base/threaddel.json", (object) $del);
     $imgsOf = function ($t) { $r = []; foreach ((is_array($t) ? ($t['msgs'] ?? []) : []) as $m) foreach (($m['imgs'] ?? []) as $x) if (is_string($x) && preg_match('/^[a-f0-9]{40}$/', $x)) $r[$x] = 1; return $r; };
+    foreach (glob("$base/jobs/c-$id-*.json") ?: [] as $g) @unlink($g);
     $f = "$base/threads/$id.json";
     $imgs = $imgsOf(rj($f, null));
     if (is_file($f) && !@unlink($f)) out(['e' => 'Sohbet silinemedi'], 500);
@@ -147,6 +165,50 @@ switch ($a) {
       foreach (array_keys($imgs) as $x) @unlink("$base/img/$x.jpg");
     }
     out(['ok' => 1]);
+
+  case 'ask':
+    // Gemini'ye sunucudan sor: sayfa kapansa da sürer, cevap jobs/ altında bekler. Aynı iş ikinci kez sorulmaz.
+    $id = $in['job'] ?? ''; $models = $in['models'] ?? null; $body = $in['body'] ?? null;
+    if (!jobOk($id) || !is_array($models) || !$models || count($models) > 15 || !is_array($body) || !is_array($body['contents'] ?? null)) out(['e' => 'ask'], 400);
+    foreach ($models as $m) if (!is_string($m) || !preg_match('/^gemini-[a-z0-9.\-]{2,50}$/', $m)) out(['e' => 'model'], 400);
+    $key = (string) (rj("$base/settings.json", [])['gemKey']['v'] ?? '');
+    if ($key === '' || !function_exists('curl_init')) out(['s' => 'err', 'fallback' => 1]);
+    $f = "$base/jobs/$id.json";
+    $lk = fopen("$base/jobs/.lock", 'c'); flock($lk, LOCK_EX);
+    $old = jobRead($f);
+    $mine = !in_array($old['s'], ['run', 'done'], true);
+    if ($mine) wj($f, ['s' => 'run', 'at' => ms()]);
+    flock($lk, LOCK_UN); fclose($lk);
+    if (!$mine) jobGive($f, $old);
+    ignore_user_abort(true); @set_time_limit(300);
+    foreach (glob("$base/jobs/*.json") ?: [] as $g) if (filemtime($g) < time() - 2 * 86400) @unlink($g);
+
+    $api = getenv('GEMINI_BASE') ?: 'https://generativelanguage.googleapis.com'; // ortam değişkeni sadece denemeler için
+    $json = json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $end = microtime(true) + 170; $log = []; $res = null;
+    foreach (array_values($models) as $m) {
+      for ($try = 0; $try < 2 && microtime(true) < $end; $try++) {
+        $c = curl_init("$api/v1beta/models/$m:generateContent");
+        curl_setopt_array($c, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $json, CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => 100,
+          CURLOPT_HTTPHEADER => ['Content-Type: application/json', "x-goog-api-key: $key"]]);
+        $raw = curl_exec($c); $code = (int) curl_getinfo($c, CURLINFO_RESPONSE_CODE); curl_close($c);
+        $j = is_string($raw) ? json_decode($raw, true) : null;
+        if ($code === 200 && is_array($j)) { $res = ['s' => 'done', 'at' => ms(), 'm' => $m, 'j' => $j, 'log' => $log]; break 2; }
+        if ($code === 429) {
+          $daily = stripos((string) $raw, 'PerDay') !== false;
+          $wait = preg_match('/"retryDelay"\s*:\s*"([\d.]+)s"/', (string) $raw, $w) ? (float) $w[1] : 0;
+          if (!$daily && $try === 0 && $wait > 0 && $wait <= 20) { usleep((int) ($wait * 1e6) + 300000); continue; }
+          $log[] = ['m' => $m, 's' => 429, 'j' => $j]; break;
+        }
+        if ($code >= 500) { if ($try === 0) { sleep(2); continue; } $log[] = ['m' => $m, 's' => $code]; break; }
+        if ($code === 404) { $log[] = ['m' => $m, 's' => 404]; break; }
+        // Google'a ulaşılamadı ya da sunucudan kabul etmedi (konum, anahtar kısıtı…): tarayıcı kendisi sorsun
+        $res = ['s' => 'err', 'at' => ms(), 'fallback' => 1, 'why' => $code . ' ' . mb_substr((string) ($j['error']['message'] ?? ''), 0, 200)]; break 2;
+      }
+    }
+    if (!$res) $res = ['s' => 'err', 'at' => ms(), 'log' => $log];
+    wj($f, $res);
+    out($res);
 
   case 'setting':
     // Cihazlar arası ayarlar: { k, v, u } — daha yeni olan kazanır

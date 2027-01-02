@@ -846,6 +846,11 @@ body { padding-bottom: calc(var(--nav-h) + 24px); }
 .cal-big { row-gap: 2px; }
 .cal-big span { text-transform: none; font-size: 14px; font-weight: 500; color: var(--muted); }
 .cal-big b { font-size: 52px; letter-spacing: -.045em; }
+.goal-line { display: flex; align-items: center; flex-wrap: wrap; gap: 0 .28em; margin: 10px 0 0; font-size: 15px; color: var(--text-2); }
+.goal-line b { color: var(--text); font-weight: 650; }
+.goal-line .i { width: 17px; height: 17px; stroke-width: 2.6; }
+.goal-line.hit { color: var(--good); font-weight: 500; }
+.goal-line.miss { color: var(--danger); font-weight: 500; }
 .sum-3 { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
 .sum-3 div + div { padding-left: 14px; border-left: 1px solid var(--line); }
 .sum-3 span { display: block; font-size: 12.5px; color: var(--muted); }
@@ -904,6 +909,8 @@ label.q-lbl > span { color: var(--muted); font-weight: 400; }
 .step-ico, .step:nth-child(n) .step-ico { background: var(--fill); color: var(--text); border-radius: 10px; }
 .rest-ico { width: 60px; height: 60px; border-radius: 50%; background: var(--fill); color: var(--text); }
 .rest-ico .i { width: 26px; height: 26px; }
+.today-chip { padding-right: 14px; color: var(--text); font-weight: 500; }
+.today-chip > .i { color: var(--accent); }
 .skip-chip.on { background: var(--ink); color: var(--ink-on); }
 .skip-chip.on > .i { color: var(--ink-on); }
 .ex-body { padding: 16px 18px 12px; }
