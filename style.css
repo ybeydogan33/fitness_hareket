@@ -1003,6 +1003,7 @@ label.q-lbl > span { color: var(--muted); font-weight: 400; }
 .swap-actions { position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; margin-top: 16px; padding: 8px 0; background: var(--surface); }
 .swap-actions .btn { height: 50px; font-size: 16px; }
 .swap-img { display: block; margin: 6px auto 0; font-size: 13.5px; color: var(--muted); }
+.swap-more { margin-top: 14px; min-height: 46px; }
 .thumb-btn { flex: none; line-height: 0; cursor: zoom-in; }
 .ex .anim { cursor: zoom-in; }
 @media (min-width: 1000px) {

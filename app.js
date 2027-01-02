@@ -675,7 +675,7 @@ Sadece şu JSON'u döndür:
         <div id="applyBar"></div>
         <div id="progPrev"></div>
         <details class="card manual-edit">
-          <summary>Elle düzenle</summary>
+          <summary>Şablonla düzenle</summary>
           <details class="tmpl">
             <summary>Şablon nasıl yazılır?</summary>
 <pre>SABAH: 07.15 · 25–30 dk yürüyüş
@@ -844,10 +844,34 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
   const GROUP_TR = { push: "itiş", pull: "çekiş", leg: "bacak", core: "karın" };
   const groupOf = (m) => Object.keys(GROUPS).find((g) => GROUPS[g].includes(m)) || "";
   const family = (m) => (m.startsWith("ch") ? "ch" : m === "ob" ? "ab" : m);
-  const KNEE = /squat|lunge|leg press|jump|step|sprint|hop|bound/i; // dizi zorlayanlar
+  const KNEE = /squat|lunge|leg press|jump|step|sprint|\bhop|bound|\bclean|jerk|snatch|thruster/i; // dizi zorlayanlar
+  // Aramada bölge adları (Türkçe harf kullanmadan da yazılabilir): "omuz", "arka kol", "üst göğüs makine"…
+  const REGIONS = {
+    "omuz": ["fd", "sd", "rd"], "ön omuz": ["fd"], "yan omuz": ["sd"], "arka omuz": ["rd"], "trapez": ["tr"],
+    "göğüs": ["chu", "chm", "chl", "ch"], "üst göğüs": ["chu"], "orta göğüs": ["chm"], "alt göğüs": ["chl"],
+    "kol": ["bi", "tri", "fa"], "arka kol": ["tri"], "triceps": ["tri"], "ön kol": ["bi"], "pazı": ["bi"], "biceps": ["bi"], "bilek": ["fa"],
+    "sırt": ["la", "mb", "lb"], "kanat": ["la"], "bel": ["lb"],
+    "bacak": ["qu", "ha", "gl", "abd", "ad", "ca"], "ön bacak": ["qu"], "arka bacak": ["ha"], "iç bacak": ["ad"], "dış bacak": ["abd"], "kalça": ["gl", "abd"], "baldır": ["ca"],
+    "karın": ["ab", "ob"], "yan karın": ["ob"], "itiş": GROUPS.push, "push": GROUPS.push, "çekiş": GROUPS.pull, "pull": GROUPS.pull,
+  };
+  const TOOLS = { makine: "machine|leverage|smith", kablo: "cable|pulldown|pushdown|pulley", dambil: "dumbbell|hammer", halat: "rope", sehpa: "bench|incline" };
+  const fold1 = (s) => lc(s).replace(/[ğüşıöç]/g, (c) => ({ ğ: "g", ü: "u", ş: "s", ı: "i", ö: "o", ç: "c" }[c])).replace(/\s+/g, " ").trim();
+  // { codes, title, rest, part }: rest = bölge dışındaki kelimeler; part = adın sadece başı yazılmış ("omu")
+  function regionOf(q) {
+    const f = fold1(q), names = Object.keys(REGIONS).sort((a, b) => b.length - a.length);
+    const full = names.find((n) => ` ${f} `.includes(` ${fold1(n)} `));
+    if (full) return { codes: REGIONS[full], title: full, rest: ` ${f} `.replace(` ${fold1(full)} `, " ").trim(), part: false };
+    const hits = f.length >= 3 ? names.filter((n) => fold1(n).startsWith(f)).sort((a, b) => a.length - b.length) : [];
+    return hits.length ? { codes: [...new Set(hits.flatMap((n) => REGIONS[n]))], title: hits.length === 1 ? hits[0] : "", rest: "", part: true } : null;
+  }
+  const nameHas = (x, words) => {
+    const n = fold1(`${x.tr} ${x.en}`);
+    return words.every((w) => { const t = w.length >= 4 && Object.keys(TOOLS).find((k) => k.startsWith(w) || w.startsWith(k)); return n.includes(w) || (t && new RegExp(TOOLS[t]).test(n)); });
+  };
   const itemMus = (x) => TARGETS[enKey(x.en)]?.mus || splitChest((typeof EX_MUS !== "undefined" && EX_MUS[x.id]) || "", `${x.en} ${x.id}`);
   const itemMain = (x) => parseMus(itemMus(x)).p[0] || "";
-  let swap = null; // { tr, en, title, edit, q, pick }
+  const SWAP_STEP = 40; // aramada bir seferde gösterilen hareket sayısı
+  let swap = null; // { tr, en, title, edit, q, pick, limit, top }
   const swapImgs = () => (swap.edit ? draftImgs : stored.imgs);
   const swapText = () => (swap.edit ? $("#progText").value : stored.text);
   function swapList() {
@@ -858,11 +882,21 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
     const used = new Set((day ? day.exercises : []).map((e) => imgFor(e.en, swapImgs())));
     const q = swap.q.trim(), fits = (x) => !used.has(x.id) && (!group || groupOf(itemMain(x)) === group);
     if (q) {
-      const easy = EASY.filter((x) => lc(x.tr).includes(lc(q)) || enKey(x.en).includes(enKey(q)));
-      const ids = new Set(easy.map((x) => x.id));
-      const rest = [...EX_INDEX.filter(([, n]) => enKey(n).includes(enKey(q))).map(([id, name]) => ({ id, name })), ...search(q, 40)]
-        .filter((e) => !ids.has(e.id) && ids.add(e.id)).map((e) => EASY.find((x) => x.id === e.id) || { id: e.id, tr: e.name, en: e.name, desc: "" });
-      return { main, group, found: [...easy, ...rest].filter(fits).slice(0, 24) };
+      const reg = regionOf(q), words = fold1(reg ? reg.rest : q).split(" ").filter(Boolean);
+      const seen = new Set(), take = (list) => list.filter((x) => !used.has(x.id) && !seen.has(x.id) && seen.add(x.id));
+      const all = EX_INDEX.map(([id, name]) => EASY.find((x) => x.id === id) || { id, tr: name, en: name, desc: "" });
+      let found = [];
+      if (reg) { // bölge yazıldı: o bölgenin hareketleri, itiş / çekiş ayrımı olmadan; kolaylar ve şimdiki kas önce
+        const inReg = (x) => reg.codes.includes(itemMain(x)) && nameHas(x, words) && !/stretch|smr/i.test(x.en);
+        const near = (list) => [...list].sort((a, b) => (itemMain(b) === main) - (itemMain(a) === main));
+        found = [...near(take(EASY.filter(inReg))), ...near(take(all.filter(inReg))).sort((a, b) => KNEE.test(a.en) - KNEE.test(b.en))];
+      }
+      if (!reg || reg.part) {
+        const w = reg ? [fold1(q)] : words;
+        found = [...found, ...take([...EASY, ...all].filter((x) => fits(x) && nameHas(x, w)))];
+        if (!found.length) found = take(search(q, 40).map((e) => all.find((x) => x.id === e.id)).filter(fits));
+      }
+      return { main, group, title: reg?.title, found };
     }
     const pool = EASY.filter(fits);
     return { main, group, same: pool.filter((x) => family(itemMain(x)) === family(main)), other: pool.filter((x) => family(itemMain(x)) !== family(main)) };
@@ -870,7 +904,7 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
   const swapGrid = (list) => `<div class="pick-grid">${list.map((x) => `<button data-swap-pick="${esc(x.id)}"><img src="${imgSrc(x.id, 0)}" alt="" loading="lazy"><b>${esc(x.tr)}</b><small>${esc(musNames(parseMus(itemMus(x)).p.slice(0, 1)))}${KNEE.test(x.en) ? ` · <span class="bad">dizi zorlar</span>` : ""}</small></button>`).join("")}</div>`;
   function swapResults() {
     const r = swapList();
-    if (r.found) return r.found.length ? swapGrid(r.found) : `<p class="muted small">${r.group ? `Bu adla ${GROUP_TR[r.group]} hareketi bulunamadı.` : "Sonuç yok."}</p>`;
+    if (r.found) return r.found.length ? `${r.title ? `<h4>${esc(capTr(r.title))} hareketleri</h4>` : ""}${swapGrid(r.found.slice(0, swap.limit))}${r.found.length > swap.limit ? `<button class="btn block swap-more" data-swap-more>Daha fazla göster (${r.found.length - swap.limit})</button>` : ""}` : `<p class="muted small">${r.group ? `Bu adla ${GROUP_TR[r.group]} hareketi bulunamadı.` : "Sonuç yok."}</p>`;
     return `${r.same.length ? `<h4>Aynı bölge: ${esc(MUS_TR[family(r.main)] || "")}</h4>${swapGrid(r.same)}` : ""}
       ${r.other.length ? `<h4>${r.group ? `Diğer ${GROUP_TR[r.group]} hareketleri` : "Kolay hareketler"}</h4>${swapGrid(r.other)}` : ""}`;
   }
@@ -889,13 +923,13 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
       <button class="linkbtn swap-img" data-swap-img>Hareket aynı kalsın, sadece görselini kullan</button>` : `
       <div class="swap-head"><div><h3>Yerine ne koyalım?</h3><span class="muted small">Şimdiki: ${esc(swap.tr)}</span></div>
         <button class="icon-btn ghost" data-sheet-close aria-label="Kapat">${icon("x")}</button></div>
-      <input type="search" class="pick-q" id="swapQ" value="${esc(swap.q)}" placeholder="Ara: kablo, makine, curl…" aria-label="Hareket ara">
+      <input type="search" class="pick-q" id="swapQ" value="${esc(swap.q)}" placeholder="Ara: omuz, arka kol, makine…" aria-label="Hareket ara">
       <div id="swapRes">${swapResults()}</div>`}</div>`;
   }
   document.addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-swap]");
     if (!b) return;
-    swap = { tr: b.dataset.tr, en: b.dataset.swap, title: b.dataset.title, edit: !!b.closest("#view-edit"), q: "", pick: null };
+    swap = { tr: b.dataset.tr, en: b.dataset.swap, title: b.dataset.title, edit: !!b.closest("#view-edit"), q: "", pick: null, limit: SWAP_STEP, top: 0 };
     renderSwap();
     $("#sheet").hidden = false;
     requestAnimationFrame(() => $("#sheet").classList.add("open"));
@@ -937,16 +971,18 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
   $("#sheet").addEventListener("click", (ev) => {
     if (!swap) return;
     const pk = ev.target.closest("[data-swap-pick]");
-    if (pk) {
+    if (ev.target.closest("[data-swap-more]")) { swap.limit += SWAP_STEP; $("#swapRes").innerHTML = swapResults(); }
+    else if (pk) {
+      swap.top = $(".swap").scrollTop;
       const id = pk.dataset.swapPick, e = EX_INDEX.find((r) => r[0] === id);
       swap.pick = EASY.find((x) => x.id === id) || { id, tr: e[1], en: e[1], desc: "" };
       renderSwap();
-    } else if (ev.target.closest("[data-swap-back]")) { swap.pick = null; renderSwap(); }
+    } else if (ev.target.closest("[data-swap-back]")) { swap.pick = null; renderSwap(); $(".swap").scrollTop = swap.top; }
     else if (ev.target.closest("[data-swap-ok]")) applySwap(false);
     else if (ev.target.closest("[data-swap-img]")) applySwap(true);
   });
   $("#sheet").addEventListener("input", (ev) => {
-    if (ev.target.id === "swapQ") { swap.q = ev.target.value; $("#swapRes").innerHTML = swapResults(); }
+    if (ev.target.id === "swapQ") { swap.q = ev.target.value; swap.limit = SWAP_STEP; $("#swapRes").innerHTML = swapResults(); }
   });
 
   // ---------- Kalori (gün sonu raporu, günlük sohbet; Gemini ile) ----------
