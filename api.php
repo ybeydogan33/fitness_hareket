@@ -50,6 +50,7 @@ if ($method === 'GET' && $a === 'load') {
     'caldel' => (object) rj("$base/caldel.json", []), // silinen günler: { tarih: silinme zamanı (ms) }
     'chats' => (object) $chats,
     'threads' => (object) $threads,
+    'threaddel' => (object) rj("$base/threaddel.json", []), // silinen sohbetler: { id: silinme zamanı (ms) }
     'settings' => (object) rj("$base/settings.json", []),
     'usage' => (object) rj("$base/usage.json", []),
   ]);
@@ -112,7 +113,7 @@ switch ($a) {
     $t = $in['thread'] ?? null;
     if (!is_array($t) || !preg_match('/^[a-z0-9-]{3,40}$/', $t['id'] ?? '') || !is_array($t['msgs'] ?? null)) out(['e' => 'thread'], 400);
     $f = "$base/threads/{$t['id']}.json";
-    if (!empty($in['delete'])) { @unlink($f); out(['ok' => 1]); }
+    if (isset(rj("$base/threaddel.json", [])[$t['id']])) out(['ok' => 1, 'deleted' => 1]); // silinmiş sohbet başka cihazdan geri gelmesin
     $old = rj($f, null);
     if (is_array($old) && is_array($old['msgs'] ?? null)) {
       // İki cihazdan yazılmış olabilir: mesajları birleştir, hiçbiri kaybolmasın
@@ -129,6 +130,23 @@ switch ($a) {
     }
     wj($f, $t);
     out(['ok' => 1, 'thread' => $t]);
+
+  case 'threaddel':
+    // Sohbeti kalıcı sil: izi kalır (başka cihaz geri yükleyemesin), başka sohbette kullanılmayan fotoğrafları da silinir
+    $id = $in['id'] ?? '';
+    if (!is_string($id) || !preg_match('/^[a-z0-9-]{3,40}$/', $id)) out(['e' => 'id'], 400);
+    $del = rj("$base/threaddel.json", []);
+    $del[$id] = round(microtime(true) * 1000);
+    wj("$base/threaddel.json", (object) $del);
+    $imgsOf = function ($t) { $r = []; foreach ((is_array($t) ? ($t['msgs'] ?? []) : []) as $m) foreach (($m['imgs'] ?? []) as $x) if (is_string($x) && preg_match('/^[a-f0-9]{40}$/', $x)) $r[$x] = 1; return $r; };
+    $f = "$base/threads/$id.json";
+    $imgs = $imgsOf(rj($f, null));
+    if (is_file($f) && !@unlink($f)) out(['e' => 'Sohbet silinemedi'], 500);
+    if ($imgs) {
+      foreach (glob("$base/threads/*.json") ?: [] as $g) $imgs = array_diff_key($imgs, $imgsOf(rj($g, null)));
+      foreach (array_keys($imgs) as $x) @unlink("$base/img/$x.jpg");
+    }
+    out(['ok' => 1]);
 
   case 'setting':
     // Cihazlar arası ayarlar: { k, v, u } — daha yeni olan kazanır

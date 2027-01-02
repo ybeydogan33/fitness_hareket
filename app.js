@@ -451,21 +451,13 @@
   const capTr = (s) => s.charAt(0).toLocaleUpperCase("tr-TR") + s.slice(1);
   const musNames = (list) => capTr(list.map((k) => MUS_TR[k] || k).join(" · "));
   const musTarget = (p) => ({ m: musNames(p), f: FEEL[p[0]] || "" });
-  const hasChest = (list) => list.some((k) => k.startsWith("ch"));
-  // Göğsün yakın çizimi: üç bölge, yanında adları
-  function chestSVG(p, s) {
-    const rows = [["chu", "Üst", 452], ["chm", "Orta", 508], ["chl", "Alt", 562]];
-    const on = (list, k) => list.includes(k) || list.includes("ch");
-    return figureSVG("front", p, s, "285 400 590 195", (m) => m.startsWith("CHEST"),
-      rows.map(([k, t, y]) => `<text x="735" y="${y}" class="${on(p, k) ? "tm" : on(s, k) ? "ts" : ""}">${t}</text>`).join(""));
-  }
-  function figureSVG(side, p, s, box, only, extra = "") {
+  function figureSVG(side, p, s) {
     if (typeof MUSCLE_POLY === "undefined") return "";
     const main = new Set(p.flatMap((k) => POLY_OF[k] || []));
     const sec = new Set(s.flatMap((k) => POLY_OF[k] || []));
     const g = "mg" + (++gradSeq);
-    const vb = box || (side === "front" ? "0 0 1000 1960" : "0 0 1000 2210");
-    const polys = MUSCLE_POLY[side].filter(([m]) => !only || only(m)).map(([m, pts]) => {
+    const vb = side === "front" ? "0 0 1000 1960" : "0 0 1000 2210";
+    const polys = MUSCLE_POLY[side].map(([m, pts]) => {
       const cls = main.has(m) ? "pm" : sec.has(m) ? "ps" : m === "HEAD" || m === "KNEES" ? "pb" : "pn";
       const fill = cls === "pm" ? `url(#${g}r)` : cls === "ps" ? `url(#${g}o)` : `url(#${g}n)`;
       return pts.map((pt) => `<polygon class="${cls}" points="${pt}" fill="${fill}"/>`).join("");
@@ -475,15 +467,14 @@
       <linearGradient id="${g}r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff6b5e"/><stop offset="1" stop-color="#c62828"/></linearGradient>
       <linearGradient id="${g}o" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb74d"/><stop offset="1" stop-color="#ef6c00"/></linearGradient>
       <linearGradient id="${g}n" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9aa1ad"/><stop offset="1" stop-color="#5f6672"/></linearGradient>
-    </defs>${polys}${extra}</svg>`;
+    </defs>${polys}</svg>`;
   }
   const BACK_FIRST = ["rd", "tri", "la", "mb", "lb", "gl", "ha"];
   // Görselin köşesindeki küçük etiket
   function musclePlacardHTML(mus) {
     const { p, s } = parseMus(mus);
     if (!p.length && !s.length) return "";
-    // Göğüs hareketinde gövde yakından: üst / orta / alt göğüs küçük resimde de seçilsin
-    const figs = hasChest(p) ? [figureSVG("front", p, s, "170 345 660 540")] : [figureSVG("front", p, s), figureSVG("back", p, s)];
+    const figs = [figureSVG("front", p, s), figureSVG("back", p, s)];
     if (BACK_FIRST.some((k) => p.includes(k))) figs.reverse();
     return `<button class="muscle-tag" data-act="muscles" data-mus="${esc(mus)}" aria-label="Çalışan kaslar: ${esc(p.map((k) => MUS_TR[k] || k).join(", "))}">${figs.join("")}</button>`;
   }
@@ -493,7 +484,6 @@
     const figs = [`<figure>${figureSVG("front", p, s)}<figcaption>Ön</figcaption></figure>`, `<figure>${figureSVG("back", p, s)}<figcaption>Arka</figcaption></figure>`];
     if (BACK_FIRST.some((k) => p.includes(k))) figs.reverse();
     return `<div class="muscle-big">
-      ${hasChest([...p, ...s]) ? `<div class="chest-zoom">${chestSVG(p, s)}</div>` : ""}
       <div class="muscle-big-figs">${figs.join("")}</div>
       <div class="muscle-big-legend">
         <span><i class="lg-main"></i><b>Ana kas:</b> ${esc(p.map((k) => MUS_TR[k] || k).join(", "))}</span>
@@ -1000,13 +990,15 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
   const CAL_GONE_KEY = "fitness-cal-gone";
   let calGone = readJSON(CAL_GONE_KEY) || {};
   let threads = readJSON(THREAD_KEY) || {};
+  const THREAD_GONE_KEY = "fitness-threads-gone"; // silinen sohbetler: { id: zaman } (başka cihazdan geri gelmesin)
+  let threadGone = readJSON(THREAD_GONE_KEY) || {};
   // Eski güne göre sohbetleri tek bir "Ne yesem?" konuşmasına taşı
   function migrateChats(old) {
     const msgs = Object.values(old || {}).flat().filter((m) => m && m.ts).sort((a, b) => a.ts - b.ts);
     if (!msgs.length) return null;
     return { id: "food-eski", kind: "food", created: msgs[0].ts, msgs };
   }
-  if (!Object.keys(threads).length) { const mt = migrateChats(readJSON(CHAT_KEY)); if (mt) threads[mt.id] = mt; }
+  if (!Object.keys(threads).length) { const mt = migrateChats(readJSON(CHAT_KEY)); if (mt && !threadGone[mt.id]) threads[mt.id] = mt; }
   let calDate = iso(today);
   const gemKey = () => localStorage.getItem(GEM_KEY);
   const n0 = (x) => Math.round(+x || 0);
@@ -1035,6 +1027,7 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
     localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
     localStorage.setItem(CAL_KEY, JSON.stringify(cal));
     localStorage.setItem(CAL_GONE_KEY, JSON.stringify(calGone));
+    localStorage.setItem(THREAD_GONE_KEY, JSON.stringify(threadGone));
     try { localStorage.setItem(THREAD_KEY, JSON.stringify(threads)); } catch { /* görseller sığmazsa sadece sunucuda kalır */ }
   };
   // ---------- Gönderilemeyenler: bağlantı gelince otomatik yeniden gönderilir ----------
@@ -1057,6 +1050,7 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
     if (a === "calday") return calBody(id);
     if (a === "profile") return profileOk() ? { profile } : null;
     if (a === "thread") return threads[id] ? { thread: threads[id] } : null;
+    if (a === "threaddel") return { id };
     if (a === "setting") return SETTINGS[id] ? { k: id, v: SETTINGS[id].get(), u: setU[id] || Date.now() } : null;
     return null;
   }
@@ -1089,7 +1083,7 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
   }
   function saveThread(id) {
     keepLocal();
-    if (!server) return Promise.resolve();
+    if (!server || !threads[id]) return Promise.resolve();
     return api("thread", { thread: threads[id] }).then((j) => {
       sentOk("thread:" + id);
       const t = threads[id];
@@ -1160,7 +1154,12 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
       cal = sc;
       calGone = Object.fromEntries(Object.entries(gone).filter(([k]) => !cal[k]));
       const st = d.threads || {};
-      if (!Object.keys(st).length) { const mt = migrateChats(d.chats); if (mt) { st[mt.id] = mt; api("thread", { thread: mt }).catch(() => {}); } }
+      threadGone = { ...asObj(d.threaddel), ...threadGone };
+      for (const id of Object.keys(threadGone)) {
+        if (st[id]) push("threaddel", { id }, "threaddel:" + id); // silme sunucuya ulaşmamış
+        delete st[id]; delete threads[id];
+      }
+      if (!Object.keys(st).length) { const mt = migrateChats(d.chats); if (mt && !threadGone[mt.id]) { st[mt.id] = mt; api("thread", { thread: mt }).catch(() => {}); } }
       // Bu cihazda olup sunucuda olmayan mesajları birleştirip sunucuya yaz (yerel görseller hariç)
       for (const [id, t] of Object.entries(threads)) {
         if (t.msgs.some((m) => (m.imgs || []).some((x) => x.startsWith("data:")))) continue;
@@ -1720,31 +1719,47 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const f = (d) => new Date(d + "T12:00:00").toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
     return a === b ? f(a) : `${f(a)} – ${f(b)}`;
   }
+  const threadTitle = (t) => { const m = t.msgs.find((x) => x.r === "u"); return m ? m.t || "Fotoğraf" : "Yeni sohbet"; };
   function histHTML(kind) {
-    const list = threadsOf(kind);
-    if (!list.length) return `<p class="muted small">Henüz konuşma yok.</p>`;
+    const list = threadsOf(kind).filter((t) => t.msgs.length); // boş sohbetler listelenmez
+    if (!list.length) return `<p class="muted small hist-empty">Henüz konuşma yok.</p>`;
     const cur = activeThread(kind, false);
-    return list.map((t) => `<button class="thread-row ${cur && t.id === cur.id ? "active" : ""}" data-chat-open="${t.id}">
-        <span>${esc(threadRange(t))}</span><span class="muted small">${t.msgs.filter((m) => m.r === "u").length} mesaj${cur && t.id === cur.id ? " · şu anki" : ""}</span>
-      </button>`).join("");
+    return list.map((t) => `<div class="thread-row ${cur && t.id === cur.id ? "active" : ""}">
+        <button class="thread-open" data-chat-open="${t.id}"><b>${esc(threadTitle(t))}</b><small>${esc(threadRange(t))} · ${t.msgs.filter((m) => m.r === "u").length} mesaj</small></button>
+        <button class="icon-btn thread-del" data-chat-del="${t.id}" aria-label="Sohbeti sil">${icon("trash")}</button>
+      </div>`).join("") + (list.length > 1 ? `<button class="linkbtn day-del" data-chat-delall="${kind}">Tüm geçmişi sil</button>` : "");
+  }
+  // Boş sohbet varsa onu kullanır, yoksa açar
+  function newThread(kind) {
+    let t = threadsOf(kind).find((x) => !x.msgs.length);
+    if (!t) { t = { id: `${kind}-${Date.now().toString(36)}`, kind, created: Date.now(), msgs: [] }; threads[t.id] = t; }
+    active[kind] = t.id; saveActive();
+    saveThread(t.id);
+    showAll[kind] = false;
+  }
+  function deleteThreads(kind, ids) {
+    const cur = active[kind];
+    for (const id of ids) {
+      delete threads[id];
+      threadGone[id] = Date.now();
+      retryQ.delete("thread:" + id);
+      push("threaddel", { id }, "threaddel:" + id);
+    }
+    if (ids.includes(cur)) newThread(kind);
   }
 
   // ---------- Sohbet kartı (iki tür için ortak) ----------
   function chatCardHTML(kind) {
-    const K = KINDS[kind];
-    const t = activeThread(kind, false);
-    const n = t ? t.msgs.filter((m) => m.r === "u").length : 0;
-    const b = kind === "food" && profileOk() ? budgetInfo(iso(today)) : null;
-    return `<div class="card chat-card" id="chatCard-${kind}">
-      <div class="chat-top">
-        ${kind === "genel" ? "<span></span>" : `<h2>${K.title}</h2>`}
-        <div class="chat-top-btns">
-          <button class="btn sm-ghost" data-chat-hist="${kind}">${icon("clock")} Geçmiş</button>
-          <button class="btn sm-ghost" data-chat-new="${kind}">${icon("pencil")} Yeni sohbet</button>
-        </div>
-      </div>
+    const page = kind === "genel"; // Sohbet sekmesi: tam ekran, yazma kutusu altta sabit
+    const chat = chatHTML(kind);
+    const tools = `<button class="btn sm-ghost" data-chat-hist="${kind}" aria-pressed="${histOpen[kind]}">${icon(histOpen[kind] ? "x" : "clock")} ${histOpen[kind] ? "Kapat" : "Geçmiş"}</button>
+          <button class="btn sm-ghost" data-chat-new="${kind}">${icon("pencil")} Yeni</button>`;
+    if (page) $("#chatTools").innerHTML = tools;
+    return `<div class="${page ? "chat-page" : "card chat-card"}" id="chatCard-${kind}">
+      ${page ? "" : `<div class="chat-top"><h2>${KINDS[kind].title}</h2><div class="chat-top-btns">${tools}</div></div>`}
       ${histOpen[kind] ? `<div class="thread-list">${histHTML(kind)}</div>` : ""}
-      <div class="chat" id="chatBox-${kind}">${chatHTML(kind)}</div>
+      ${page && histOpen[kind] ? "" : `<div class="chat" id="chatBox-${kind}" data-thread="${esc(active[kind] || "")}">${chat || (page ? `<div class="chat-hello"><b>fitnessAI</b><span>Antrenman, yemek, dizin… aklındakini sor.</span></div>` : "")}</div>`}
+      <div class="chat-bar">
       ${pend[kind].length ? `<div class="ask-imgs">${pend[kind].map((im, i) => `<div><img src="${im.url}" alt=""><button data-rm-img="${kind}:${i}" aria-label="Kaldır">${icon("x")}</button></div>`).join("")}</div>` : ""}
       <div class="composer">
       <label class="icon-btn" for="chatFile-${kind}" title="Fotoğraf ekle" aria-label="Fotoğraf ekle">${icon("image")}</label>
@@ -1756,29 +1771,49 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       <input type="file" id="chatFile-${kind}" data-chat-file="${kind}" accept="image/*" multiple hidden>
       <div id="chatMsg-${kind}" class="small" style="margin-top:8px">${!gemKey() ? noKeyHint() : ""}</div>
       ${modelSelectHTML(kind)}
+      </div>
     </div>`;
   }
   const noKeyHint = () => `<span class="muted">Bunun için <button class="linkbtn" data-goto="settings">Ayarlar</button>'dan Gemini anahtarını gir.</span>`;
+  // Kaydırma: yeni mesajda son sorunun başına gider; diğer yenilemelerde okuduğun yerde kalır
+  function keepScroll(kind, render, scroll) {
+    const old = $("#chatBox-" + kind), at = old && { top: old.scrollTop, h: old.scrollHeight, id: old.dataset.thread };
+    render();
+    const box = $("#chatBox-" + kind);
+    if (!box) return;
+    if (!scroll && at && at.id === box.dataset.thread) { box.scrollTop = scroll === null ? at.top + box.scrollHeight - at.h : at.top; return; }
+    const last = scroll && [...box.querySelectorAll(".msg.me")].pop();
+    box.scrollTop = last ? last.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - 8 : box.scrollHeight;
+  }
+  // scroll: true = son soruya git, null = üste eski mesajlar eklendi, boş = yerinde kal
   function rerenderChat(kind, scroll) {
     const card = $("#chatCard-" + kind);
     if (!card) return;
-    const txt = $("#chatText-" + kind)?.value || "";
-    card.outerHTML = chatCardHTML(kind);
-    $("#chatText-" + kind).value = txt;
-    renderUsage();
-    if (scroll) $("#chatBox-" + kind)?.lastElementChild?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    const ta = $("#chatText-" + kind), txt = ta?.value || "", focused = ta && document.activeElement === ta;
+    keepScroll(kind, () => {
+      card.outerHTML = chatCardHTML(kind);
+      const el = $("#chatText-" + kind);
+      el.value = txt; if (txt) autoGrow(el);
+      if (focused) el.focus({ preventScroll: true });
+      renderUsage();
+    }, scroll);
   }
   const chatMsg = (kind, s, c = "") => { const m = $("#chatMsg-" + kind); if (m) { m.className = "small " + c; m.textContent = s; } };
   function renderChatView() {
-    $("#view-chat").innerHTML = chatCardHTML("genel");
-    renderUsage();
-    const box = $("#chatBox-genel");
-    if (box) box.scrollTop = box.scrollHeight;
+    keepScroll("genel", () => { $("#view-chat").innerHTML = chatCardHTML("genel"); renderUsage(); });
   }
+  // Telefonda klavye açılınca sohbet ekranı görünen alana sığsın (yazma kutusu klavyenin üstünde kalır)
+  const vv = window.visualViewport;
+  function fitChat() {
+    if (view !== "chat" || !vv || vv.scale > 1.01) return;
+    document.documentElement.style.setProperty("--vvh", Math.round(vv.height) + "px");
+    if (window.scrollY) window.scrollTo(0, 0);
+  }
+  vv?.addEventListener("resize", fitChat);
 
   // Sohbet olayları (Kalori ve Sohbet sekmeleri)
   document.addEventListener("click", async (ev) => {
-    if (!ev.target.closest("main")) return;
+    if (!ev.target.closest("main, #chatTools")) return;
     const zi = ev.target.closest("[data-zoom-img]");
     if (zi) {
       const lb = $("#lightbox");
@@ -1794,7 +1829,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       return;
     }
     if (t.dataset.rmImg) { const [kind, i] = t.dataset.rmImg.split(":"); pend[kind].splice(+i, 1); rerenderChat(kind); return; }
-    if (t.dataset.chatMore) { showAll[t.dataset.chatMore] = true; rerenderChat(t.dataset.chatMore); return; }
+    if (t.dataset.chatMore) { showAll[t.dataset.chatMore] = true; rerenderChat(t.dataset.chatMore, null); return; }
     if (t.dataset.chatHist) { const k = t.dataset.chatHist; histOpen[k] = !histOpen[k]; rerenderChat(k); return; }
     if (t.dataset.chatOpen) {
       const th = threads[t.dataset.chatOpen];
@@ -1806,16 +1841,26 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     }
     if (t.dataset.chatNew) {
       const kind = t.dataset.chatNew;
-      const cur = activeThread(kind, false);
-      if (!t.dataset.confirm) { t.dataset.confirm = "1"; t.innerHTML = "Hafıza sıfırlansın mı? Tekrar bas"; return; }
-      if (cur && !cur.msgs.length) { rerenderChat(kind); chatMsg(kind, "Zaten yeni bir sohbettesin.", "good"); return; }
-      const nt = { id: `${kind}-${Date.now().toString(36)}`, kind, created: Date.now(), msgs: [] };
-      threads[nt.id] = nt;
-      active[kind] = nt.id; saveActive();
-      saveThread(nt.id);
-      showAll[kind] = false;
+      if (busy[kind]) return;
+      histOpen[kind] = false;
+      newThread(kind);
       rerenderChat(kind);
-      chatMsg(kind, "Yeni sohbet başladı. Eski konuşma Geçmiş'te duruyor.", "good");
+      if (matchMedia("(pointer: fine)").matches) $("#chatText-" + kind)?.focus({ preventScroll: true });
+      return;
+    }
+    if (t.dataset.chatDel || t.dataset.chatDelall) {
+      const one = t.dataset.chatDel, kind = one ? threads[one]?.kind : t.dataset.chatDelall;
+      if (!kind) return;
+      if (busy[kind]) { toast("Silinemedi", "Cevap gelince tekrar dene.", true); return; }
+      if (!t.dataset.confirm) { // yanlışlıkla silinmesin: ikinci basışta siler
+        const html = t.innerHTML;
+        t.dataset.confirm = "1"; t.textContent = one ? "Sil?" : "Hepsi silinsin mi? Tekrar bas";
+        setTimeout(() => { if (t.isConnected) { delete t.dataset.confirm; t.innerHTML = html; } }, 4000);
+        return;
+      }
+      deleteThreads(kind, one ? [one] : threadsOf(kind).filter((x) => x.msgs.length).map((x) => x.id));
+      rerenderChat(kind);
+      toast(one ? "Sohbet silindi" : "Tüm geçmiş silindi");
       return;
     }
     if (t.dataset.chatSend) {
@@ -1823,6 +1868,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       const text = $("#chatText-" + kind).value.trim();
       if (!text && !pend[kind].length) { chatMsg(kind, "Bir şey yaz ya da fotoğraf ekle.", "bad"); return; }
       busy[kind] = true;
+      histOpen[kind] = false;
       $("#chatText-" + kind).value = ""; autoGrow($("#chatText-" + kind));
       clearDraft("chatText-" + kind);
       rerenderChat(kind, true);
@@ -1833,7 +1879,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         if (lastNote) chatMsg(kind, lastNote, "muted");
       } catch (e) {
         busy[kind] = false;
-        rerenderChat(kind);
+        rerenderChat(kind, true);
         chatMsg(kind, "Cevap alınamadı: " + (e instanceof SyntaxError ? "Gemini'nin cevabı okunamadı, tekrar dene" : e.message) + ". Mesajın kaydedildi; tekrar sormak için yeniden gönder.", "bad");
       }
     }
@@ -2844,7 +2890,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   });
 
   // ---------- Views ----------
-  const VIEWS = { plan: "Antrenman", cal: "Kalori", chat: "Sohbet", edit: "Programı düzenle", settings: "Ayarlar" };
+  const VIEWS = { plan: "Antrenman", cal: "Kalori", chat: "fitnessAI", edit: "Programı düzenle", settings: "Ayarlar" };
 
   function showView(v) {
     view = v;
