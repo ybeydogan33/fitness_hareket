@@ -6,6 +6,9 @@
   const $ = (sel, el = document) => el.querySelector(sel);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const lc = (s) => String(s).toLocaleLowerCase("tr-TR");
+  // İngilizce hareket adları: Türkçe kuralla "Incline" → "ıncline" olup eşleşmiyordu
+  const enKey = (s) => String(s).trim().toLowerCase();
+  const byName = (map, en) => map[enKey(en)] || map[lc(en.trim())]; // eski kayıtlarda Türkçe küçültülmüş adlar olabilir
 
   // ---------- Storage ----------
   const readJSON = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -80,7 +83,7 @@
   const SYN = { db: "dumbbell", bb: "barbell", woodchopper: "wood chop", woodchop: "wood chop", flye: "fly", flyes: "fly", flys: "fly", pulldown: "pulldown", "pull-down": "pulldown", ez: "ez", "z-bar": "ez bar" };
   const STOP = new Set(["the", "with", "a", "of", "to", "and", "on", "in"]);
   function tokens(s) {
-    return lc(s).replace(/[()]/g, " ").split(/[^a-z0-9-]+|-/).flatMap((w) => (SYN[w] || w).split(" "))
+    return enKey(s).replace(/[()]/g, " ").split(/[^a-z0-9-]+|-/).flatMap((w) => (SYN[w] || w).split(" "))
       .filter((w) => w && !STOP.has(w)).map((w) => (/(ch|sh|x)es$/.test(w) ? w.slice(0, -2) : w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w));
   }
   const compact = (s) => tokens(s).join("").replace(/s$/, "");
@@ -104,8 +107,8 @@
     return [...score].sort((a, b) => b[1] - a[1]).slice(0, n).map(([e]) => e);
   }
   function imgFor(en, overrides = stored.imgs) {
-    const k = lc(en.trim());
-    if (overrides[k]) return overrides[k];
+    const k = enKey(en), own = byName(overrides, en);
+    if (own) return own;
     if (IMG_MAP[k]) return IMG_MAP[k];
     for (const part of k.split("/")) if (IMG_MAP[part.trim()]) return IMG_MAP[part.trim()];
     return search(en, 1)[0]?.id || null;
@@ -124,12 +127,14 @@
     [/leg curl|deadlift|hip thrust|glute|bridge/, { m: "Arka bacak · kalça", f: "Uyluğun arkası ve kalçada." }],
   ];
   function targetFor(en) {
-    const k = lc(en.trim());
+    const k = enKey(en);
     const own = stored.targets || {};
-    if (own[k]) return own[k];
+    if (byName(own, en)) return byName(own, en);
     if (TARGETS[k]) return TARGETS[k];
     const parts = k.split("/").map((x) => x.trim());
     for (const part of parts) if (own[part] || TARGETS[part]) return own[part] || TARGETS[part];
+    const p = parseMus(musclesFor(en, null)).p;
+    if (p.length) return musTarget(p);
     for (const [re, t] of GUESS) if (re.test(k)) return t;
     return null;
   }
@@ -270,7 +275,6 @@
     dumbbell: '<path d="M17.6 12.8a2 2 0 1 0 2.8-2.9l-1.7-1.7a2 2 0 0 0 2.8-2.9l-2.8-2.8a2 2 0 0 0-2.9 2.8l-1.7-1.7a2 2 0 1 0-2.9 2.8z"/><path d="m2.5 21.5 1.4-1.4M20.1 3.9l1.4-1.4"/><path d="M5.3 21.5a2 2 0 1 0 2.9-2.8l1.7 1.7a2 2 0 1 0 2.9-2.8l-6.4-6.4a2 2 0 1 0-2.8 2.9l1.7 1.7a2 2 0 0 0-2.8 2.9z"/><path d="m9.6 14.4 4.8-4.8"/>',
     walk: '<path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/><path d="M16 17h4M4 13h4"/>',
     play: '<path d="M7 4.5v15l12-7.5z" fill="currentColor" stroke="none"/>',
-    expand: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
     calendar: '<rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/>',
@@ -395,13 +399,12 @@
   });
 
   // ---------- Plan view ----------
-  function animHTML(id, alt, lazy = true) {
+  function animHTML(id, alt, big = false) {
     if (!id) return `<div class="anim noimg"><span>Görsel bulunamadı<br><small>Düzenle sekmesinden seçebilirsin</small></span></div>`;
-    const l = lazy ? ' loading="lazy"' : "";
-    return `<div class="anim" data-act="pause" role="button" aria-label="Animasyonu durdur / oynat">
+    const l = big ? "" : ' loading="lazy"';
+    return `<div class="anim" ${big ? "" : `data-act="zoom" data-img="${esc(id)}" role="button" aria-label="Büyüt"`}>
       <img src="${imgSrc(id, 0)}" alt="${esc(alt)} başlangıç"${l}>
       <img class="f1" src="${imgSrc(id, 1)}" alt="${esc(alt)} bitiş"${l}>
-      <span class="paused-ico">${icon("pause")}</span>
     </div>`;
   }
   // "07.15 · 25–30 dk yürüyüş" → saat + metin
@@ -413,10 +416,10 @@
   // ---------- Kas etiketi (spor aletlerindeki gibi: ana kaslar kırmızı, yardımcılar turuncu) ----------
   // Kodlar: ch göğüs · fd ön omuz · sd yan omuz · rd arka omuz · tr trapez · bi pazı · tri arka kol · fa önkol
   // ab karın · ob yan karın · la kanat · mb sırt ortası · lb bel · gl kalça · qu ön bacak · ha arka bacak · ad iç bacak · abd dış kalça · ca baldır
-  const MUS_TR = { ch: "göğüs", fd: "ön omuz", sd: "yan omuz", rd: "arka omuz", tr: "trapez", bi: "pazı", tri: "arka kol", fa: "önkol", ab: "karın", ob: "yan karın", la: "kanat (sırt yanları)", mb: "sırt ortası", lb: "bel", gl: "kalça", qu: "ön bacak", ha: "arka bacak", ad: "iç bacak", abd: "dış kalça", ca: "baldır" };
+  const MUS_TR = { ch: "göğüs", chu: "üst göğüs", chm: "orta göğüs", chl: "alt göğüs", fd: "ön omuz", sd: "yan omuz", rd: "arka omuz", tr: "trapez", bi: "pazı", tri: "arka kol", fa: "önkol", ab: "karın", ob: "yan karın", la: "kanat (sırt yanları)", mb: "sırt ortası", lb: "bel", gl: "kalça", qu: "ön bacak", ha: "arka bacak", ad: "iç bacak", abd: "dış kalça", ca: "baldır" };
   // Bizim kodlar -> kas haritasındaki bölgeler (yan omuz ayrı çizilmediği için ön ve arka deltoid birlikte)
   const POLY_OF = {
-    ch: ["CHEST"], fd: ["FRONT_DELTOIDS"], sd: ["FRONT_DELTOIDS", "BACK_DELTOIDS"], rd: ["BACK_DELTOIDS"], tr: ["TRAPEZIUS", "NECK"],
+    ch: ["CHEST_UP", "CHEST_MID", "CHEST_LOW"], chu: ["CHEST_UP"], chm: ["CHEST_MID"], chl: ["CHEST_LOW"], fd: ["FRONT_DELTOIDS"], sd: ["FRONT_DELTOIDS", "BACK_DELTOIDS"], rd: ["BACK_DELTOIDS"], tr: ["TRAPEZIUS", "NECK"],
     bi: ["BICEPS"], tri: ["TRICEPS"], fa: ["FOREARM"], ab: ["ABS"], ob: ["OBLIQUES"], la: ["UPPER_BACK"], mb: ["UPPER_BACK"],
     lb: ["LOWER_BACK"], gl: ["GLUTEAL"], qu: ["QUADRICEPS"], ha: ["HAMSTRING"], ad: ["ADDUCTOR"], abd: ["ABDUCTORS"],
     ca: ["CALVES", "LEFT_SOLEUS", "RIGHT_SOLEUS"],
@@ -425,16 +428,44 @@
   function musclesFor(en, t) {
     if (t && t.mus) return t.mus;
     const id = imgFor(en);
-    return (id && typeof EX_MUS !== "undefined" && EX_MUS[id]) || "";
+    return splitChest((id && typeof EX_MUS !== "undefined" && EX_MUS[id]) || "", `${en} ${id || ""}`);
+  }
+  // Hazır listede göğüs tek kod ("ch"): hareketin açısına göre üst / orta / alt göğse çevrilir
+  function splitChest(mus, name) {
+    const n = name.toLowerCase().replace(/[_-]/g, " ");
+    let { p, s } = parseMus(mus);
+    const main = p.includes("ch");
+    if ((!main && !s.includes("ch")) || /stretch/.test(n)) return mus;
+    const pushUp = /push ?up/.test(n);
+    // Şınavda ters: eller yüksekteyse alt, ayaklar yüksekteyse üst göğüs çalışır
+    const up = pushUp ? /decline|elevated|feet on/.test(n) : /incline|low cable|shoulder|overhead|military|front raise/.test(n);
+    const low = pushUp ? /incline/.test(n) : /decline|\bdips?\b|cross ?over/.test(n);
+    const part = up ? "chu" : low ? "chl" : "chm";
+    p = p.map((k) => (k === "ch" ? part : k));
+    s = s.map((k) => (k === "ch" ? part : k));
+    if (main) s = [...(part === "chm" ? ["chu", "chl"] : ["chm"]), ...s];
+    return `${p.join(",")}|${s.join(",")}`;
   }
   let gradSeq = 0;
-  function figureSVG(side, p, s) {
+  const FEEL = { ch: "Göğsünde.", chu: "Göğsün üst kısmında, köprücük kemiğinin altında.", chm: "Göğsün ortasında.", chl: "Göğsün alt kısmında.", fd: "Omzunun önünde.", sd: "Omzunun yan tarafında.", rd: "Omzunun arkasında.", tr: "Boyunla omuz arasında.", bi: "Kolunun önünde, pazıda.", tri: "Kolunun arkasında, dirsekle omuz arasında.", fa: "Dirsekle bilek arasında.", la: "Koltuk altından beline inen kaslarda.", mb: "Kürek kemiklerinin arasında.", lb: "Belinin iki yanında, hafifçe.", gl: "Kalçanda.", qu: "Uyluğunun ön tarafında.", ha: "Uyluğunun arkasında.", ad: "Uyluğunun iç tarafında.", abd: "Kalçanın dış yanında.", ca: "Baldırında.", ab: "Karnının ön tarafında.", ob: "Karnının yanlarında." };
+  const capTr = (s) => s.charAt(0).toLocaleUpperCase("tr-TR") + s.slice(1);
+  const musNames = (list) => capTr(list.map((k) => MUS_TR[k] || k).join(" · "));
+  const musTarget = (p) => ({ m: musNames(p), f: FEEL[p[0]] || "" });
+  const hasChest = (list) => list.some((k) => k.startsWith("ch"));
+  // Göğsün yakın çizimi: üç bölge, yanında adları
+  function chestSVG(p, s) {
+    const rows = [["chu", "Üst", 452], ["chm", "Orta", 508], ["chl", "Alt", 562]];
+    const on = (list, k) => list.includes(k) || list.includes("ch");
+    return figureSVG("front", p, s, "285 400 590 195", (m) => m.startsWith("CHEST"),
+      rows.map(([k, t, y]) => `<text x="735" y="${y}" class="${on(p, k) ? "tm" : on(s, k) ? "ts" : ""}">${t}</text>`).join(""));
+  }
+  function figureSVG(side, p, s, box, only, extra = "") {
     if (typeof MUSCLE_POLY === "undefined") return "";
     const main = new Set(p.flatMap((k) => POLY_OF[k] || []));
     const sec = new Set(s.flatMap((k) => POLY_OF[k] || []));
     const g = "mg" + (++gradSeq);
-    const vb = side === "front" ? "0 0 1000 1960" : "0 0 1000 2210";
-    const polys = MUSCLE_POLY[side].map(([m, pts]) => {
+    const vb = box || (side === "front" ? "0 0 1000 1960" : "0 0 1000 2210");
+    const polys = MUSCLE_POLY[side].filter(([m]) => !only || only(m)).map(([m, pts]) => {
       const cls = main.has(m) ? "pm" : sec.has(m) ? "ps" : m === "HEAD" || m === "KNEES" ? "pb" : "pn";
       const fill = cls === "pm" ? `url(#${g}r)` : cls === "ps" ? `url(#${g}o)` : `url(#${g}n)`;
       return pts.map((pt) => `<polygon class="${cls}" points="${pt}" fill="${fill}"/>`).join("");
@@ -444,14 +475,15 @@
       <linearGradient id="${g}r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff6b5e"/><stop offset="1" stop-color="#c62828"/></linearGradient>
       <linearGradient id="${g}o" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb74d"/><stop offset="1" stop-color="#ef6c00"/></linearGradient>
       <linearGradient id="${g}n" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9aa1ad"/><stop offset="1" stop-color="#5f6672"/></linearGradient>
-    </defs>${polys}</svg>`;
+    </defs>${polys}${extra}</svg>`;
   }
   const BACK_FIRST = ["rd", "tri", "la", "mb", "lb", "gl", "ha"];
   // Görselin köşesindeki küçük etiket
   function musclePlacardHTML(mus) {
     const { p, s } = parseMus(mus);
     if (!p.length && !s.length) return "";
-    const figs = [figureSVG("front", p, s), figureSVG("back", p, s)];
+    // Göğüs hareketinde gövde yakından: üst / orta / alt göğüs küçük resimde de seçilsin
+    const figs = hasChest(p) ? [figureSVG("front", p, s, "170 345 660 540")] : [figureSVG("front", p, s), figureSVG("back", p, s)];
     if (BACK_FIRST.some((k) => p.includes(k))) figs.reverse();
     return `<button class="muscle-tag" data-act="muscles" data-mus="${esc(mus)}" aria-label="Çalışan kaslar: ${esc(p.map((k) => MUS_TR[k] || k).join(", "))}">${figs.join("")}</button>`;
   }
@@ -461,6 +493,7 @@
     const figs = [`<figure>${figureSVG("front", p, s)}<figcaption>Ön</figcaption></figure>`, `<figure>${figureSVG("back", p, s)}<figcaption>Arka</figcaption></figure>`];
     if (BACK_FIRST.some((k) => p.includes(k))) figs.reverse();
     return `<div class="muscle-big">
+      ${hasChest([...p, ...s]) ? `<div class="chest-zoom">${chestSVG(p, s)}</div>` : ""}
       <div class="muscle-big-figs">${figs.join("")}</div>
       <div class="muscle-big-legend">
         <span><i class="lg-main"></i><b>Ana kas:</b> ${esc(p.map((k) => MUS_TR[k] || k).join(", "))}</span>
@@ -544,9 +577,9 @@
           ${ex.desc ? `<p class="ex-desc">${esc(ex.desc)}</p>` : ""}
           ${targetHTML(targetFor(ex.en))}
           <div class="ex-foot">
-            <span class="rest-time">${icon("clock")} ${i < 3 ? "75–90 sn" : "60 sn"} dinlenme</span>
+            <span class="rest-time">${icon("clock")} ${i < 3 ? "75–90 sn" : "60 sn"} ara</span>
             <span class="ex-actions">
-              ${img ? `<button class="icon-btn ghost" data-act="zoom" data-img="${esc(img)}" aria-label="Büyüt">${icon("expand")}</button>` : ""}
+              <button class="btn sm" data-swap="${esc(ex.en)}" data-tr="${esc(ex.tr)}" data-title="${esc(day.title)}">${icon("swap")} Değiştir</button>
               <a class="btn sm" href="${yt}" target="_blank" rel="noopener">${icon("play")} Video</a>
             </span>
           </div>
@@ -569,7 +602,6 @@
   document.addEventListener("click", (ev) => {
     const el = ev.target.closest("[data-act]");
     if (!el || !el.closest("main")) return;
-    if (el.dataset.act === "pause") { el.classList.toggle("paused"); return; }
     if (el.dataset.act === "muscles") {
       ev.preventDefault();
       ev.stopPropagation();
@@ -581,7 +613,7 @@
     if (el.dataset.act === "zoom") {
       ev.preventDefault();
       const lb = $("#lightbox");
-      lb.innerHTML = `<button class="icon-btn lb-close" aria-label="Kapat">${icon("x")}</button>${animHTML(el.dataset.img, "", false)}`;
+      lb.innerHTML = `<button class="icon-btn lb-close" aria-label="Kapat">${icon("x")}</button>${animHTML(el.dataset.img, "", true)}`;
       lb.hidden = false;
     }
   });
@@ -592,7 +624,6 @@
   var draftImgs = { ...stored.imgs };
   var draftTargets = { ...(stored.targets || {}) };
   let aiUndo = null; // Gemini değişikliğinden önceki metin
-  let pickFor = null; // görseli değiştirilen hareketin İngilizce adı
   const EDIT_SYS = `Sen bir antrenman programı düzenleyicisisin. Kullanıcının mevcut programını ve istediği değişikliği alırsın, programın GÜNCEL HALİNİN TAMAMINI aynı şablonla geri yazarsın.
 Şablon kuralları (birebir uy):
 - İlk satırlar isteğe bağlı: "SABAH: ...", "AKŞAM: ...", "SONRA: ...", "OFF: Gün, Gün". Mevcut olanları koru, kullanıcı istemedikçe değiştirme.
@@ -623,8 +654,7 @@ Sadece şu JSON'u döndür:
     if (!ta) return;
     if (aiUndo == null) aiUndo = ta.value;
     ta.value = text.trim() + "\n";
-    for (const [en, tg] of Object.entries(targets || {})) if (tg && tg.m && tg.f) draftTargets[lc(en.trim())] = { m: String(tg.m), f: String(tg.f), w: String(tg.w || "") };
-    pickFor = null;
+    for (const [en, tg] of Object.entries(targets || {})) if (tg && tg.m && tg.f) draftTargets[enKey(en)] = { m: String(tg.m), f: String(tg.f), w: String(tg.w || "") };
     renderPreview();
     renderApplyBar();
   }
@@ -718,11 +748,10 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
       html += `<div class="card"><div class="muted small">${esc(days)}</div><h2>${esc(w.title)}</h2>${w.exercises.map((ex) => {
         const id = imgFor(ex.en, draftImgs);
         return `<div class="prev-row">
-          ${id ? `<img class="thumb" src="${imgSrc(id, 0)}" alt="" loading="lazy">` : `<div class="thumb none">?</div>`}
+          ${id ? `<button class="thumb-btn" data-act="zoom" data-img="${esc(id)}" aria-label="Büyüt"><img class="thumb" src="${imgSrc(id, 0)}" alt="" loading="lazy"></button>` : `<div class="thumb none">?</div>`}
           <span class="grow"><b>${esc(ex.tr)}</b><br><span class="muted small">${esc(ex.en)} · <span class="nowrap">${ex.sets} × ${esc(ex.reps)}</span></span></span>
-          <button class="linkbtn" data-pick="${esc(ex.en)}">görsel</button>
-        </div>
-        ${pickFor === ex.en ? pickerHTML(ex.en) : ""}`;
+          <button class="btn sm" data-swap="${esc(ex.en)}" data-tr="${esc(ex.tr)}" data-title="${esc(w.title)}">Değiştir</button>
+        </div>`;
       }).join("")}</div>`;
     });
     const off = res.week.map((w, k) => (w ? null : DAY_NAMES[k])).filter(Boolean);
@@ -730,13 +759,6 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
     html = (dirty ? `<div class="card ok-card">Kaydedilmemiş değişiklik var · Off: <b>${esc(off.join(", ") || "yok")}</b> · <button class="linkbtn" id="aiSave2">Kaydet</button></div>` : "") + html;
     box.innerHTML = html;
     return res;
-  }
-  function pickerHTML(en, q = en) {
-    const results = search(q, 12);
-    return `<div class="picker" data-for="${esc(en)}">
-      <input type="search" class="pick-q" value="${esc(q)}" placeholder="İngilizce ara: shrug, curl…">
-      <div class="pick-grid">${results.length ? results.map((e) => `<button data-choose="${esc(e.id)}"><img src="${imgSrc(e.id, 0)}" alt="" loading="lazy"><span>${esc(e.name)}</span></button>`).join("") : `<span class="muted small">Sonuç yok</span>`}</div>
-    </div>`;
   }
   const msg = (t, cls = "") => { for (const id of ["#progMsg", "#aiMsg"]) { const m = $(id); if (m) { m.className = "small " + cls; m.textContent = t; } } };
   $("#view-edit").addEventListener("click", async (ev) => {
@@ -756,9 +778,8 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
         aiUndo = before;
         clearDraft("aiEdit");
         $("#progText").value = r.text.trim() + "\n";
-        for (const [en, tg] of Object.entries(r.targets || {})) if (tg && tg.m && tg.f) draftTargets[lc(en.trim())] = { m: String(tg.m), f: String(tg.f), w: String(tg.w || "") };
+        for (const [en, tg] of Object.entries(r.targets || {})) if (tg && tg.m && tg.f) draftTargets[enKey(en)] = { m: String(tg.m), f: String(tg.f), w: String(tg.w || "") };
         $("#aiCard").innerHTML = aiCardHTML(ask); // Kaydet + Geri al görünsün
-        pickFor = null;
         renderPreview();
         const am2 = $("#aiMsg"); am2.className = "small good";
         am2.textContent = "✓ " + (r.summary || "Program güncellendi.") + " Aşağıda kontrol et, beğendiysen Kaydet'e bas." + (lastNote ? " (" + lastNote + ")" : "");
@@ -774,7 +795,7 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
       renderApplyBar({ text: "Geri alındı, program eski haline döndü." });
       return;
     }
-    if (t.id === "progPreview") { pickFor = null; renderPreview(); msg(""); return; }
+    if (t.id === "progPreview") { renderPreview(); msg(""); return; }
     if (t.id === "aiSave" || t.id === "aiSave2") {
       aiUndo = null;
       renderApplyBar({ text: "Kaydediliyor…" });
@@ -812,31 +833,120 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
       $("#progText").value = DEFAULT_PROGRAM;
       draftImgs = {};
       draftTargets = {};
-      pickFor = null;
       renderPreview();
       msg("Varsayılan program yüklendi. Geçerli olması için Kaydet'e bas.");
       return;
     }
-    const pk = t.closest("[data-pick]");
-    if (pk) { pickFor = pickFor === pk.dataset.pick ? null : pk.dataset.pick; renderPreview(); return; }
-    const ch = t.closest("[data-choose]");
-    if (ch) {
-      const en = ch.closest(".picker").dataset.for;
-      draftImgs[lc(en.trim())] = ch.dataset.choose;
-      pickFor = null;
-      renderPreview();
-      msg("Görsel seçildi. Geçerli olması için Kaydet'e bas.");
-    }
   });
-  let qTimer = null;
-  $("#view-edit").addEventListener("input", (ev) => {
-    if (!ev.target.classList.contains("pick-q")) return;
-    const pk = ev.target.closest(".picker");
-    clearTimeout(qTimer);
-    qTimer = setTimeout(() => {
-      const q = ev.target.value;
-      pk.querySelector(".pick-grid").outerHTML = $(".pick-grid", Object.assign(document.createElement("div"), { innerHTML: pickerHTML(pk.dataset.for, q) })).outerHTML;
-    }, 250);
+
+  // ---------- Hareketi değiştir: aynı kastan kolay hareketler, büyük izle, değiştir / vazgeç ----------
+  const GROUPS = { push: ["ch", "chu", "chm", "chl", "fd", "sd", "tri"], pull: ["la", "mb", "rd", "bi", "tr", "fa"], leg: ["qu", "ha", "gl", "abd", "ad", "ca", "lb"], core: ["ab", "ob"] };
+  const GROUP_TR = { push: "itiş", pull: "çekiş", leg: "bacak", core: "karın" };
+  const groupOf = (m) => Object.keys(GROUPS).find((g) => GROUPS[g].includes(m)) || "";
+  const family = (m) => (m.startsWith("ch") ? "ch" : m === "ob" ? "ab" : m);
+  const KNEE = /squat|lunge|leg press|jump|step|sprint|hop|bound/i; // dizi zorlayanlar
+  const itemMus = (x) => TARGETS[enKey(x.en)]?.mus || splitChest((typeof EX_MUS !== "undefined" && EX_MUS[x.id]) || "", `${x.en} ${x.id}`);
+  const itemMain = (x) => parseMus(itemMus(x)).p[0] || "";
+  let swap = null; // { tr, en, title, edit, q, pick }
+  const swapImgs = () => (swap.edit ? draftImgs : stored.imgs);
+  const swapText = () => (swap.edit ? $("#progText").value : stored.text);
+  function swapList() {
+    const curId = imgFor(swap.en, swapImgs());
+    const main = itemMain({ id: curId, en: swap.en }), group = groupOf(main);
+    // O günde zaten olan hareketler önerilmez
+    const day = parseProgram(swapText()).week.find((w) => w && w.title === swap.title);
+    const used = new Set((day ? day.exercises : []).map((e) => imgFor(e.en, swapImgs())));
+    const q = swap.q.trim(), fits = (x) => !used.has(x.id) && (!group || groupOf(itemMain(x)) === group);
+    if (q) {
+      const easy = EASY.filter((x) => lc(x.tr).includes(lc(q)) || enKey(x.en).includes(enKey(q)));
+      const ids = new Set(easy.map((x) => x.id));
+      const rest = [...EX_INDEX.filter(([, n]) => enKey(n).includes(enKey(q))).map(([id, name]) => ({ id, name })), ...search(q, 40)]
+        .filter((e) => !ids.has(e.id) && ids.add(e.id)).map((e) => EASY.find((x) => x.id === e.id) || { id: e.id, tr: e.name, en: e.name, desc: "" });
+      return { main, group, found: [...easy, ...rest].filter(fits).slice(0, 24) };
+    }
+    const pool = EASY.filter(fits);
+    return { main, group, same: pool.filter((x) => family(itemMain(x)) === family(main)), other: pool.filter((x) => family(itemMain(x)) !== family(main)) };
+  }
+  const swapGrid = (list) => `<div class="pick-grid">${list.map((x) => `<button data-swap-pick="${esc(x.id)}"><img src="${imgSrc(x.id, 0)}" alt="" loading="lazy"><b>${esc(x.tr)}</b><small>${esc(musNames(parseMus(itemMus(x)).p.slice(0, 1)))}${KNEE.test(x.en) ? ` · <span class="bad">dizi zorlar</span>` : ""}</small></button>`).join("")}</div>`;
+  function swapResults() {
+    const r = swapList();
+    if (r.found) return r.found.length ? swapGrid(r.found) : `<p class="muted small">${r.group ? `Bu adla ${GROUP_TR[r.group]} hareketi bulunamadı.` : "Sonuç yok."}</p>`;
+    return `${r.same.length ? `<h4>Aynı bölge: ${esc(MUS_TR[family(r.main)] || "")}</h4>${swapGrid(r.same)}` : ""}
+      ${r.other.length ? `<h4>${r.group ? `Diğer ${GROUP_TR[r.group]} hareketleri` : "Kolay hareketler"}</h4>${swapGrid(r.other)}` : ""}`;
+  }
+  function renderSwap() {
+    const x = swap.pick;
+    const t = x && (TARGETS[enKey(x.en)] || musTarget(parseMus(itemMus(x)).p));
+    $("#sheet").innerHTML = `<div class="sheet-panel swap" role="dialog" aria-label="Hareketi değiştir">${x ? `
+      <div class="ex-media">${animHTML(x.id, x.tr, true)}${musclePlacardHTML(itemMus(x)).replace("<button", "<div").replace("</button>", "</div>")}</div>
+      <h3>${esc(x.tr)}</h3>
+      ${x.tr !== x.en ? `<div class="muted small">${esc(x.en)}</div>` : ""}
+      ${x.desc ? `<p>${esc(x.desc)}</p>` : ""}
+      <p class="muted small"><b>${esc(t.m)}</b>${t.f ? ` · ${esc(t.f)}` : ""}</p>
+      ${KNEE.test(x.en) ? `<p class="bad small">Bu hareket dizi zorlar; dizin için önerilmez.</p>` : ""}
+      <p class="muted small">${esc(swap.tr)} yerine geçer.</p>
+      <div class="swap-actions"><button class="btn" data-swap-back>Vazgeç</button><button class="btn primary" data-swap-ok>Bununla değiştir</button></div>
+      <button class="linkbtn swap-img" data-swap-img>Hareket aynı kalsın, sadece görselini kullan</button>` : `
+      <div class="swap-head"><div><h3>Yerine ne koyalım?</h3><span class="muted small">Şimdiki: ${esc(swap.tr)}</span></div>
+        <button class="icon-btn ghost" data-sheet-close aria-label="Kapat">${icon("x")}</button></div>
+      <input type="search" class="pick-q" id="swapQ" value="${esc(swap.q)}" placeholder="Ara: kablo, makine, curl…" aria-label="Hareket ara">
+      <div id="swapRes">${swapResults()}</div>`}</div>`;
+  }
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-swap]");
+    if (!b) return;
+    swap = { tr: b.dataset.tr, en: b.dataset.swap, title: b.dataset.title, edit: !!b.closest("#view-edit"), q: "", pick: null };
+    renderSwap();
+    $("#sheet").hidden = false;
+    requestAnimationFrame(() => $("#sheet").classList.add("open"));
+  });
+  // Programda o günün satırını yenisiyle değiştirir; set sayısı aynı kalır
+  function swapLine(text, x) {
+    let title = "";
+    return text.split("\n").map((line) => {
+      if (line.trim().startsWith("#")) { title = line.slice(line.indexOf(":") + 1).trim(); return line; }
+      const p = line.replace(/^\s*[-•*]\s*/, "").split("|").map((s) => s.trim());
+      if (title !== swap.title || p[1] !== swap.en || p[0] !== swap.tr) return line;
+      const hold = /plank|side bridge/i.test(x.en), sec = /sn/.test(p[2]), sets = (p[2].match(/^\d+/) || ["3"])[0];
+      const sr = hold === sec ? p[2] : `${sets}x${hold ? "30–45 sn" : "12–15"}`;
+      return [x.tr, x.en, sr, x.desc].filter(Boolean).join(" | ");
+    }).join("\n");
+  }
+  function applySwap(onlyImg) {
+    const x = swap.pick, base = swapText();
+    const clean = !swap.edit || (base === stored.text && JSON.stringify(draftImgs) === JSON.stringify(stored.imgs || {}));
+    const text = onlyImg ? base : swapLine(base, x);
+    const imgs = { ...swapImgs(), [enKey(onlyImg ? swap.en : x.en)]: x.id };
+    closeSheet();
+    if (!onlyImg && text === base) { toast("Değiştirilemedi", "Hareket programda bulunamadı.", true); return; }
+    if (!clean) { // Düzenle'de kaydedilmemiş başka değişiklik var: önizlemeye ekle, Kaydet'i bekle
+      $("#progText").value = text; draftImgs = imgs; renderPreview();
+      toast("Önizlemeye eklendi", "Geçerli olması için Kaydet'e bas.");
+      return;
+    }
+    const p = { text, imgs, targets: stored.targets || {}, savedAt: Date.now() };
+    if (!useProgram(p)) { toast("Değiştirilemedi", "Program okunamadı.", true); return; }
+    const y = window.scrollY;
+    renderAll();
+    if ($("#progText")) renderPreview();
+    window.scrollTo(0, y);
+    const done = onlyImg ? "Görsel değişti" : "Hareket değişti", what = onlyImg ? swap.tr : `${swap.tr} → ${x.tr}`;
+    if (!token()) { toast(done, `${what}. Sadece bu cihazda; diğerleri için Ayarlar'dan GitHub'a bağlan.`); return; }
+    pushProgram(p).then(() => toast(done, what), (e) => toast("Sadece bu cihazda değişti", e.message, true));
+  }
+  $("#sheet").addEventListener("click", (ev) => {
+    if (!swap) return;
+    const pk = ev.target.closest("[data-swap-pick]");
+    if (pk) {
+      const id = pk.dataset.swapPick, e = EX_INDEX.find((r) => r[0] === id);
+      swap.pick = EASY.find((x) => x.id === id) || { id, tr: e[1], en: e[1], desc: "" };
+      renderSwap();
+    } else if (ev.target.closest("[data-swap-back]")) { swap.pick = null; renderSwap(); }
+    else if (ev.target.closest("[data-swap-ok]")) applySwap(false);
+    else if (ev.target.closest("[data-swap-img]")) applySwap(true);
+  });
+  $("#sheet").addEventListener("input", (ev) => {
+    if (ev.target.id === "swapQ") { swap.q = ev.target.value; $("#swapRes").innerHTML = swapResults(); }
   });
 
   // ---------- Kalori (gün sonu raporu, günlük sohbet; Gemini ile) ----------
@@ -1793,7 +1903,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const td = treadDefaults();
     const planned = workoutOn(calDate), skipped = isSkipped(calDate);
     const titles = workoutTitles();
-    const wSel = quickLast.wTitle && !planned ? quickLast.wTitle : planned || titles[0] || "";
+    const wSel = planned;
     const tc = treadCalc(td.inc, td.spd, td.min);
     const wEx = workoutCount();
     const wc = workoutCalc(wEx);
@@ -1815,8 +1925,8 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         <span class="q-lbl">Antrenman</span>
         <span class="q-skipped">Yapmadım olarak işaretli</span>
         ${skipBtn(calDate, false, "btn sm", "Geri al")}
-      </div>` : `<div class="quick-row">
-        <div class="q-lbl q-lbl-row"><span>Antrenman</span>${planned ? skipBtn(calDate, true, "linkbtn", "Yapmadım") : ""}</div>
+      </div>` : !planned ? "" : `<div class="quick-row">
+        <div class="q-lbl q-lbl-row"><span>Antrenman</span>${skipBtn(calDate, true, "linkbtn", "Yapmadım")}</div>
         <select id="qWork">${titles.map((t) => `<option ${t === wSel ? "selected" : ""}>${esc(t)}</option>`).join("")}<option value="__other">Diğer (ağırlık)</option></select>
         <input id="qEx" type="number" inputmode="numeric" class="q-num" value="${wEx}"><span class="q-unit">hareket</span>
         <button class="btn sm" data-quick="workout">Ekle</button>
@@ -1912,12 +2022,11 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       return true;
     }
     if (kind === "workout") {
-      if (isSkipped(k)) return true;
+      if (!workoutOn(k) || isSkipped(k)) return true; // off günü ya da "yapmadım": antrenman eklenmez
       const v = $("#qWork").value, title = v === "__other" ? "Ağırlık" : v;
       const ex = n0(numIn("qEx"));
       if (!(ex > 0 && ex <= 20)) { toast("Eklenmedi", "Kaç hareket yaptığını yaz (1–20).", true); return true; }
       quickLast.wN = ex;
-      if (v !== "__other") quickLast.wTitle = title;
       localStorage.setItem(QUICK_KEY, JSON.stringify(quickLast));
       addQuick(k, workoutEntry(title, ex));
       toast("Antrenman eklendi", `${toastDay(k)}${title} · ${ex} hareket · ${fmt(workoutCalc(ex).kcal)} kcal`);
@@ -2078,17 +2187,15 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     // Yürüyüş en sonda: dökümü açılınca diğer satırlar yerinden oynamaz
     return acts.filter((a) => !a.steps && !isWalk(a)).map(line).join("") + acts.filter((a) => a.steps).map(line).join("") + walksHTML(k, acts.filter(isWalk));
   }
-  // Günün özeti: en üstte, tek bakışta açık + kalan yemek bütçesi
+  // Günün özeti: en üstte, tek bakışta
   function summaryHTML(k) {
-    const r = cal[k], b = budgetInfo(k), eaten = r ? r.intake : 0, left = b.target - eaten, def = r ? r.deficit : 0;
+    const r = cal[k], def = r ? r.deficit : 0;
     return `<section class="card sum">
       <div class="cal-big ${!r ? "" : def >= 0 ? "good" : "bad"}"><span>${def >= 0 ? "Kalori açığı" : "Kalori fazlası"}</span><b>${r ? fmt(Math.abs(def)) : "–"}</b><small>kcal</small></div>
-      <div class="meter ${left < 0 ? "over" : ""}"><i style="width:${Math.max(0, Math.min(100, Math.round((eaten / b.target) * 100)))}%"></i></div>
-      <div class="meter-txt"><span><b>${fmt(eaten)}</b> / ${fmt(b.target)} kcal yedin</span><span>${left >= 0 ? `${fmt(left)} ${k === iso(today) ? "kaldı" : "altında"}` : `${fmt(-left)} fazla`}</span></div>
       <div class="sum-3">
+        <div><span>Alınan</span><b>${r ? fmt(r.intake) : "–"}</b></div>
         <div><span>Yakılan</span><b>${r ? fmt(r.burn) : "–"}</b></div>
         <div><span>Protein</span><b>${!r || r.manual ? "–" : fmt(r.protein) + " g"}</b></div>
-        <div><span>Hedef açık</span><b>${fmt(b.goal)}</b></div>
       </div>
     </section>`;
   }

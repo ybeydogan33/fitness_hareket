@@ -104,10 +104,10 @@ const DAY_SHORT = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
 //  mus: kaslar "ana|yardımcı" (kodlar app.js MUSCLES'ta) · m: çalışan bölge · f: nerede hissetmelisin · w: başka yerde hissedersen
 // ============================================================
 const TARGETS = {
-  "incline dumbbell press": { mus: "ch,fd|tri", m: "Üst göğüs · ön omuz · arka kol", f: "Göğsün üst kısmında, köprücük kemiğinin hemen altında.", w: "Daha çok omzunda hissedersen sehpanın eğimini azalt, dirsekleri biraz içeri al." },
-  "chest press machine": { mus: "ch|fd,tri", m: "Göğüs (orta) · arka kol", f: "Göğsün ortasında, iterken göğüs kaslarının sıkıştığını hissetmelisin.", w: "Omuzlar öne kalkıyorsa sırtını iyice yasla, kürek kemiklerini geride tut." },
-  "pec deck fly": { mus: "ch|fd", m: "Göğüs (iç ve orta)", f: "Göğsün ortasında, kolları birleştirirken iki göğüs arasının sıkışması.", w: "Omzun önü yanıyorsa kolları daha az geriye aç." },
-  "cable crossover": { mus: "ch|fd", m: "Göğüs (iç ve alt)", f: "Göğsün ortası ve alt kısmı, eller birleşince.", w: "Kollarınla değil göğsünle çek; dirsekleri hafif bükük sabit tut." },
+  "incline dumbbell press": { mus: "chu,fd|chm,tri", m: "Üst göğüs · ön omuz · arka kol", f: "Göğsün üst kısmında, köprücük kemiğinin hemen altında.", w: "Daha çok omzunda hissedersen sehpanın eğimini azalt, dirsekleri biraz içeri al." },
+  "chest press machine": { mus: "chm|chu,chl,fd,tri", m: "Göğüs (orta) · arka kol", f: "Göğsün ortasında, iterken göğüs kaslarının sıkıştığını hissetmelisin.", w: "Omuzlar öne kalkıyorsa sırtını iyice yasla, kürek kemiklerini geride tut." },
+  "pec deck fly": { mus: "chm|chu,chl,fd", m: "Göğüs (iç ve orta)", f: "Göğsün ortasında, kolları birleştirirken iki göğüs arasının sıkışması.", w: "Omzun önü yanıyorsa kolları daha az geriye aç." },
+  "cable crossover": { mus: "chl,chm|fd", m: "Göğüs (iç ve alt)", f: "Göğsün ortası ve alt kısmı, eller birleşince.", w: "Kollarınla değil göğsünle çek; dirsekleri hafif bükük sabit tut." },
   "dumbbell bicep curl": { mus: "bi|fa", m: "Ön kol (pazı / biceps)", f: "Kolunun önünde, dirsekle omuz arasındaki kasta.", w: "Bel ya da omuz çalışıyorsa ağırlığı azalt, gövdeni sallama." },
   "hammer curl": { mus: "bi,fa|", m: "Ön kol (pazının dışı) · önkol", f: "Kolun ön-dış kısmında ve dirseğin altındaki önkolda.", w: "Bilek ağrırsa ağırlığı azalt." },
   "cable curl": { mus: "bi|fa", m: "Ön kol (pazı / biceps)", f: "Pazının tamamında, en üstte sıkıştır.", w: "Dirsekler öne kayarsa omuz devreye girer; dirsekleri gövdene yapıştır." },
@@ -116,7 +116,7 @@ const TARGETS = {
   "seated cable row": { mus: "mb,la|bi,rd,tr", m: "Sırtın ortası · kanatlar · arka omuz", f: "İki kürek kemiğinin arasında, sırtın ortasında; çekince kürek kemiklerini birbirine yaklaştır.", w: "Belin yanıyorsa geriye yatma, gövdeni dik ve sabit tut." },
   "close-grip lat pulldown": { mus: "la|bi,mb", m: "Sırtın yanları (alt kanatlar) · sırt ortası", f: "Sırtının yanlarında, belin biraz üstünde; dirsekler aşağı inince.", w: "Ön kol çok yanıyorsa tutuşu gevşet, dirseklerinle çek." },
   "cable tricep pushdown": { mus: "tri|", m: "Arka kol (triceps)", f: "Kolunun arkasında, dirsekle omuz arası; en altta kol tam düzken.", w: "Omuz yanıyorsa dirsekler kımıldıyordur; dirsekleri yanlara sabitle." },
-  "dip machine": { mus: "tri|ch,fd", m: "Arka kol (triceps) · alt göğüs", f: "Kolunun arkasında; kollar tam düzleşirken.", w: "Omzun önü ağrırsa daha az aşağı in, hareketi kısalt." },
+  "dip machine": { mus: "tri|chl,fd", m: "Arka kol (triceps) · alt göğüs", f: "Kolunun arkasında; kollar tam düzleşirken.", w: "Omzun önü ağrırsa daha az aşağı in, hareketi kısalt." },
   "rope pushdown": { mus: "tri|", m: "Arka kol (triceps, dış kısım)", f: "Kolunun arkası ve dış yanı; en altta halatı açınca.", w: "Bilek yanıyorsa ağırlığı azalt, bilekleri düz tut." },
   "dumbbell shoulder press": { mus: "fd,sd|tri,tr", m: "Omuz (ön ve yan) · arka kol", f: "Omuzların üstünde ve önünde.", w: "Belin kavisleniyorsa sırtını sehpaya yasla, ağırlığı azalt." },
   "machine shoulder press": { mus: "fd,sd|tri,tr", m: "Omuz (ön ve yan) · arka kol", f: "Omuzların üstünde ve önünde.", w: "Boyun yanıyorsa omuzlarını kulaklardan uzak tut." },
@@ -134,3 +134,75 @@ const TARGETS = {
   "lying leg curl": { mus: "ha|ca", m: "Arka bacak (uyluğun arkası)", f: "Uyluğunun arkasında.", w: "Dizinin arkasında ağrı olursa daha az bük; silindiri kalçana kadar getirme." },
   "plank": { mus: "ab|ob,lb", m: "Karın · bel · tüm gövde", f: "Karnın tamamında, titreme normal.", w: "Bel ağrırsa kalçan düşmüştür: kalçanı biraz kaldır, karnını sık; gerekirse dizleri yere koy." },
 };
+
+// ============================================================
+//  KOLAY HAREKETLER: "Değiştir"de önerilir (makine, kablo, dambıl; dize yük bindirenler yok).
+//  görsel klasörü | Türkçe ad | İngilizce ad | açıklama
+// ============================================================
+const EASY = `Machine_Bench_Press|Makinede Göğüs İtiş|Chest Press Machine|Oturarak kolları öne doğru it.
+Butterfly|Kelebek Makinesi|Pec Deck Fly|Otur, kolları göğüs önünde birleştir, yavaşça aç.
+Leverage_Incline_Chest_Press|Makinede Üst Göğüs İtiş|Incline Chest Press|Oturarak tutamaçları yukarı ve öne doğru it.
+Leverage_Decline_Chest_Press|Makinede Alt Göğüs İtiş|Leverage Decline Chest Press|Oturarak tutamaçları aşağı ve öne doğru it.
+Incline_Dumbbell_Press|Üst Göğüs Dambıl İtiş|Incline Dumbbell Press|Hafif eğimli sehpada dambılları yukarı it.
+Dumbbell_Bench_Press|Düz Sehpada Dambıl İtiş|Flat Dumbbell Press|Sırtüstü uzan, dambılları göğüs hizasından yukarı it.
+Cable_Crossover|Kabloda Göğüs Sıkıştırma|Cable Crossover|İki yandan kabloları göğüs önünde birleştir.
+Standing_Cable_Chest_Press|Ayakta Kabloda Göğüs İtiş|Standing Cable Chest Press|Kabloları göğüs hizasından öne doğru it.
+Machine_Shoulder_Military_Press|Makinede Omuz İtiş|Machine Shoulder Press|Oturarak tutamaçları baş üzerine it.
+Dumbbell_Shoulder_Press|Oturarak Dambıl Omuz İtiş|Dumbbell Shoulder Press|Dik sehpada dambılları baş üzerine it.
+Front_Dumbbell_Raise|Dambılla Öne Kaldırış|Front Dumbbell Raise|Dambılları sırayla öne, omuz hizasına kaldır.
+Front_Cable_Raise|Kabloda Öne Kaldırış|Front Cable Raise|Tek kolla kabloyu öne, omuz hizasına kaldır.
+Side_Lateral_Raise|Dambılla Yana Açış|Dumbbell Lateral Raise|Ayakta dur, hafif dambılları yanlara omuz hizasına kadar kaldır, yavaşça indir.
+Seated_Side_Lateral_Raise|Oturarak Yana Açış|Seated Side Lateral Raise|Sehpada dik otur, dambılları yanlara omuz hizasına kaldır.
+Cable_Seated_Lateral_Raise|Kabloda Yana Açış|Cable Lateral Raise|Kabloyu yanlara omuz hizasına kaldır.
+Triceps_Pushdown|Kabloda Arka Kol İtiş|Cable Tricep Pushdown|Dirseklerini gövdene yakın tut, barı aşağı bastır, yavaşça geri bırak.
+Triceps_Pushdown_-_Rope_Attachment|Halat Arka Kol İtiş|Rope Pushdown|Halatı aşağı bastır, en altta uçları iki yana aç.
+Triceps_Pushdown_-_V-Bar_Attachment|V Barla Arka Kol İtiş|Triceps Pushdown - V-Bar Attachment|Dirsekler sabit, V barı aşağı bastır.
+Machine_Triceps_Extension|Makinede Arka Kol|Machine Triceps Extension|Otur, dirseklerini pede koy, kollarını düzelt.
+Dip_Machine|Dips Makinesi|Dip Machine|Oturup tutamaçları aşağı it, yavaşça geri gel.
+Cable_Rope_Overhead_Triceps_Extension|Baş Üstü Halat Arka Kol|Overhead Cable Tricep Extension|Halatı başının arkasından öne doğru uzat.
+Tricep_Dumbbell_Kickback|Dambılla Arkaya Uzatış|Tricep Dumbbell Kickback|Öne eğil, dirsek sabit, dambılı arkaya uzat.
+Wide-Grip_Lat_Pulldown|Üstten Geniş Çekiş|Lat Pulldown|Uzun barı üst göğsüne doğru çek.
+Close-Grip_Front_Lat_Pulldown|Dar Tutuş Önden Çekiş|Close-Grip Lat Pulldown|Dar tutamağı göğsüne çek, dirsekleri aşağı indir.
+V-Bar_Pulldown|V Tutamakla Çekiş|V-Bar Pulldown|V tutamağı göğsüne doğru çek.
+Underhand_Cable_Pulldowns|Ters Tutuş Çekiş|Underhand Cable Pulldowns|Avuçlar sana bakarken barı göğsüne çek.
+Straight-Arm_Pulldown|Düz Kolla Aşağı Çekiş|Straight-Arm Pulldown|Kollar düz, barı uyluklarına doğru indir.
+Leverage_Iso_Row|Makinede Sırt Çekiş|Leverage Iso Row|Oturarak tutamaçları kendine doğru çek.
+Seated_Cable_Rows|Oturarak Karına Çekiş|Seated Cable Row|Tutamacı karnına doğru çek.
+Lying_T-Bar_Row|Göğüs Destekli Çekiş|Chest Supported Row|Göğsünü pede yasla, tutamaçları kendine çek.
+Leverage_High_Row|Makinede Yukarıdan Çekiş|Leverage High Row|Oturarak tutamaçları yukarıdan kendine çek.
+One-Arm_Dumbbell_Row|Tek Kol Dambıl Çekiş|One-Arm Dumbbell Row|Bir elinle sehpaya yaslan, dambılı beline çek.
+Dumbbell_Incline_Row|Eğimli Sehpada Dambıl Çekiş|Dumbbell Incline Row|Göğsünü eğimli sehpaya yasla, dambılları çek.
+Reverse_Machine_Flyes|Makinede Arka Omuz Açış|Reverse Pec Deck|Yüzün makineye dönük otur, kolları geriye aç.
+Face_Pull|Arka Omuz Çekiş|Face Pull|Halatı yüz hizana çek, dirsekler dışarıda.
+Cable_Rear_Delt_Fly|Kabloda Arka Omuz Açış|Cable Rear Delt Fly|Kabloları çapraz tut, kolları geriye aç.
+Seated_Bent-Over_Rear_Delt_Raise|Oturup Eğilerek Arka Omuz|Seated Bent-Over Rear Delt Raise|Otur, öne eğil, dambılları yanlara kaldır.
+Dumbbell_Bicep_Curl|Ayakta Dambıl Ön Kol|Dumbbell Bicep Curl|Dambılları omzuna doğru bük.
+Hammer_Curls|Çekiç Tutuş Ön Kol|Hammer Curl|Avuçlar birbirine bakarken dambılları kaldır.
+Standing_Biceps_Cable_Curl|Kabloda Ön Kol|Cable Curl|Dirsekler sabit, kabloyu omzuna doğru bük.
+EZ-Bar_Curl|Z-Barla Ön Kol|EZ-Bar Curl|Dirsekler sabit, Z-barı omzuna doğru bük.
+Machine_Bicep_Curl|Makinede Ön Kol|Machine Bicep Curl|Kollarını pede yasla, tutamaçları kendine bük.
+Seated_Dumbbell_Curl|Oturarak Dambıl Ön Kol|Seated Dumbbell Curl|Sehpada otur, dambılları omzuna doğru bük.
+Cable_Hammer_Curls_-_Rope_Attachment|Halatla Çekiç Ön Kol|Cable Hammer Curls - Rope Attachment|Halatı avuçlar birbirine bakarken yukarı bük.
+Dumbbell_Shrug|Dambıl Omuz Silkme|Dumbbell Shrugs|Kollar düz, omuzlarını kulaklarına doğru kaldır.
+Cable_Shrugs|Kabloda Omuz Silkme|Cable Shrugs|Barı tut, omuzlarını yukarı kaldır.
+Leverage_Shrug|Makinede Omuz Silkme|Leverage Shrug|Tutamaçları tut, omuzlarını yukarı kaldır.
+Leg_Extensions|Oturarak Ön Bacak|Leg Extension|Bacaklarını yukarı kaldırıp yavaşça indir. Hafif ağırlık; dizini en üstte kilitleme.
+Lying_Leg_Curls|Yatarak Arka Bacak|Lying Leg Curl|Silindiri topuklarına doğru bük. Hafif ağırlık; yarı yolda dur.
+Seated_Leg_Curl|Oturarak Arka Bacak|Seated Leg Curl|Otur, silindiri aşağı ve geriye bük. Hafif ağırlık.
+Romanian_Deadlift|Dambıl Arka Bacak ve Kalça|Dumbbell Romanian Deadlift|Dizler hafif bükülü, dambılları bacakların önünden indir, kalçanı sıkarak kalk.
+Pull_Through|Kabloda Kalça Çekiş|Cable Pull-Through|Kabloyu bacak arasından tut, kalçanı öne iterek doğrul.
+Butt_Lift_Bridge|Yerde Kalça Köprüsü|Butt Lift (Bridge)|Sırtüstü uzan, kalçanı yukarı kaldır ve sık.
+One-Legged_Cable_Kickback|Kabloda Geriye Bacak|One-Legged Cable Kickback|Kabloyu bileğine tak, bacağını geriye uzat.
+Thigh_Abductor|Makinede Dış Kalça Açış|Hip Abduction|Dizlerini pedlerle dışa aç, yavaşça kapat.
+Thigh_Adductor|Makinede İç Bacak|Hip Adduction|Dizlerini pedlerle içe kapat, yavaşça aç.
+Seated_Calf_Raise|Oturarak Baldır|Seated Calf Raise|Topuklarını yukarı kaldır, yavaşça indir.
+Standing_Calf_Raises|Ayakta Baldır|Standing Calf Raises|Parmak ucunda yüksel, yavaşça in.
+Hyperextensions_Back_Extensions|Bel Sehpasında Doğrulma|Hyperextensions (Back Extensions)|Gövdeni yavaşça indir, sırtın düz kalksın.
+Ab_Crunch_Machine|Makinede Karın|Ab Crunch Machine|Otur, gövdeni karnını sıkarak öne bük.
+Cable_Crunch|Kabloda Karın|Cable Crunch|Halatı başının yanında tut, karnını büzerek eğil.
+Crunches|Mekik|Crunches|Sırtüstü uzan, omuzlarını yerden kaldır.
+Reverse_Crunch|Ters Mekik|Reverse Crunch|Sırtüstü uzan, dizlerini göğsüne çek.
+Plank|Dirsekler Üzerinde Karın|Plank|Belini çukurlaştırmadan düz çizgide bekle.
+Side_Bridge|Yan Plank|Side Bridge|Tek dirsek üstünde, gövden düz bekle.
+Russian_Twist|Oturarak Gövde Çevirme|Russian Twist|Otur, gövdeni sağa ve sola çevir.
+Pallof_Press|Kabloda Karın İtişi|Pallof Press|Kabloyu göğsünden öne uzat, gövden dönmesin.`.split("\n").map((l) => { const [id, tr, en, desc] = l.split("|"); return { id, tr, en, desc }; });
