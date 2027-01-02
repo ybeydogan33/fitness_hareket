@@ -1887,6 +1887,12 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       }
     }
   });
+  // Enter gönderir, Shift + Enter alt satıra geçer (Sohbet ve Düzenle)
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter" || ev.shiftKey || ev.isComposing || ev.keyCode === 229 || !ev.target.id?.startsWith("chatText-")) return;
+    ev.preventDefault();
+    $(`[data-chat-send="${ev.target.id.slice(9)}"]`)?.click();
+  });
   document.addEventListener("change", async (ev) => {
     const kind = ev.target.dataset?.chatFile;
     if (!kind) return;
