@@ -272,6 +272,7 @@
   // ---------- İkonlar ----------
   const ICONS = {
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+    device: '<rect x="2" y="4" width="14" height="11" rx="2"/><path d="M6 19h6M9 15v4"/><rect x="17" y="9" width="5" height="11" rx="1.5"/>',
     dumbbell: '<path d="M17.6 12.8a2 2 0 1 0 2.8-2.9l-1.7-1.7a2 2 0 0 0 2.8-2.9l-2.8-2.8a2 2 0 0 0-2.9 2.8l-1.7-1.7a2 2 0 1 0-2.9 2.8z"/><path d="m2.5 21.5 1.4-1.4M20.1 3.9l1.4-1.4"/><path d="M5.3 21.5a2 2 0 1 0 2.9-2.8l1.7 1.7a2 2 0 1 0 2.9-2.8l-6.4-6.4a2 2 0 1 0-2.8 2.9l1.7 1.7a2 2 0 0 0-2.8 2.9z"/><path d="m9.6 14.4 4.8-4.8"/>',
     walk: '<path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/><path d="M16 17h4M4 13h4"/>',
     play: '<path d="M7 4.5v15l12-7.5z" fill="currentColor" stroke="none"/>',
@@ -2695,12 +2696,16 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   function renderSettings() {
     const sec = $("#view-settings");
     sec.innerHTML = `
+      <div class="card"><h2>Görünüm</h2>
+        <div class="seg">${Object.entries(THEMES).map(([k, [ic, ad]]) => `<button data-theme-set="${k}">${icon(ic)} ${ad}</button>`).join("")}</div>
+        <p class="muted small" style="margin:10px 0 0">Otomatik seçiliyken telefonun ya da bilgisayarın ayarına uyar. Her cihazda ayrı seçilir.</p></div>
       <div class="card" id="gemCard">${gemCardHTML()}</div>
       <div class="card" id="loginCard"><h2>Site girişi</h2><p class="muted small">Yükleniyor…</p></div>
       <div class="card" id="ghCard"></div>
       <div class="card"><h2>Kayıtları yedekle</h2><p class="muted small">Bütün günlerin kalori kayıtlarını Excel'de açılabilen bir dosya (CSV) olarak indirir.</p><button class="btn block" id="calExport">Kayıtları yedekle (dosya indir)</button></div>
       <p class="muted small credit">Profil, kayıtlar, sohbetler, Gemini ve GitHub anahtarları, off günü ve seçimlerin sunucuda saklanır; telefonda ve bilgisayarda aynıdır.</p>
       ${$("#rulesTpl").innerHTML}`;
+    applyTheme();
     renderGh();
     fillModels();
     renderUsage();
@@ -2872,24 +2877,33 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
 
   // ---------- Açık / koyu mod ----------
   const THEME_KEY = "fitness-theme";
-  function applyTheme(t) {
+  const THEMES = { auto: ["device", "Otomatik"], light: ["sun", "Açık"], dark: ["moon", "Koyu"] };
+  const darkMQ = matchMedia("(prefers-color-scheme: dark)");
+  // Seçim: "light" / "dark"; kayıt yoksa "auto" (telefonun ya da bilgisayarın ayarı)
+  function themeMode() { let t = null; try { t = localStorage.getItem(THEME_KEY); } catch {} return t === "light" || t === "dark" ? t : "auto"; }
+  function applyTheme() {
+    const mode = themeMode(), t = mode === "auto" ? (darkMQ.matches ? "dark" : "light") : mode;
     document.documentElement.dataset.theme = t;
     document.querySelector('meta[name="theme-color"]').content = t === "dark" ? "#0f1012" : "#f6f6f4";
     const b = $("#themeBtn");
-    b.innerHTML = icon(t === "dark" ? "sun" : "moon");
-    b.setAttribute("aria-label", t === "dark" ? "Açık moda geç" : "Koyu moda geç");
+    b.innerHTML = icon(THEMES[mode][0]);
+    b.title = `Görünüm: ${THEMES[mode][1]}`;
+    b.setAttribute("aria-label", `Görünüm: ${THEMES[mode][1]}. Değiştir`);
+    document.querySelectorAll("[data-theme-set]").forEach((x) => { const on = x.dataset.themeSet === mode; x.classList.toggle("active", on); x.setAttribute("aria-pressed", on); });
   }
-  applyTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+  function setTheme(mode) {
+    try { mode === "auto" ? localStorage.removeItem(THEME_KEY) : localStorage.setItem(THEME_KEY, mode); } catch {}
+    applyTheme();
+  }
+  applyTheme();
+  // Sağ üstteki düğme sırayla gezer: Otomatik → Açık → Koyu
   $("#themeBtn").addEventListener("click", () => {
-    const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    try { localStorage.setItem(THEME_KEY, t); } catch {}
-    applyTheme(t);
+    const list = Object.keys(THEMES), mode = list[(list.indexOf(themeMode()) + 1) % list.length];
+    setTheme(mode);
+    toast(`Görünüm: ${THEMES[mode][1]}`, mode === "auto" ? "Cihazının ayarına uyar" : "");
   });
-  // Elle seçilmediyse telefonun ayarı değişince takip et
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
-    let saved = null; try { saved = localStorage.getItem(THEME_KEY); } catch {}
-    if (!saved) applyTheme(e.matches ? "dark" : "light");
-  });
+  document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-theme-set]"); if (b) setTheme(b.dataset.themeSet); });
+  darkMQ.addEventListener("change", applyTheme); // otomatikteyken telefonun ayarı değişince anında uyar
 
   // ---------- Views ----------
   const VIEWS = { plan: "Antrenman", cal: "Kalori", chat: "fitnessAI", edit: "Programı düzenle", settings: "Ayarlar" };
