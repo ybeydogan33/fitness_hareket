@@ -308,11 +308,12 @@
   // ---------- Gün şeridi + off günü ----------
   const weekText = () => (weekOffset === 0 ? "Bu hafta" : weekOffset === -1 ? "Geçen hafta" : weekOffset === 1 ? "Gelecek hafta" : `${weekOffset > 0 ? "+" : ""}${weekOffset} hafta`);
   function renderTabs() {
-    const wp = weekPlan();
+    const wp = weekPlan(), chgTitles = new Set(changes().map((c) => c.title));
+    $('.tabbar [data-view="plan"]').classList.toggle("has-chg", chgTitles.size > 0);
     $("#dayTabs").innerHTML = DAY_SHORT.map((s, i) => {
       const p = wp[i];
       const skipped = isSkipped(iso(dateFor(i)));
-      const cls = ["day", skipped && "skipped", i === selected && "active", i === todayIdx && weekOffset === 0 && "today", p.rest && "rest"].filter(Boolean).join(" ");
+      const cls = ["day", skipped && "skipped", i === selected && "active", i === todayIdx && weekOffset === 0 && "today", p.rest && "rest", !p.rest && chgTitles.has(p.title) && "has-chg"].filter(Boolean).join(" ");
       return `<button class="${cls}" data-i="${i}" aria-label="${DAY_NAMES[i]}">
         <span class="d-name">${s}</span>
         <span class="d-num">${dateFor(i).getDate()}</span>
@@ -454,6 +455,12 @@
   }
   let gradSeq = 0;
   const FEEL = { ch: "Göğsünde.", chu: "Göğsün üst kısmında, köprücük kemiğinin altında.", chm: "Göğsün ortasında.", chl: "Göğsün alt kısmında.", fd: "Omzunun önünde.", sd: "Omzunun yan tarafında.", rd: "Omzunun arkasında.", tr: "Boyunla omuz arasında.", bi: "Kolunun önünde, pazıda.", tri: "Kolunun arkasında, dirsekle omuz arasında.", fa: "Dirsekle bilek arasında.", la: "Koltuk altından beline inen kaslarda.", mb: "Kürek kemiklerinin arasında.", lb: "Belinin iki yanında, hafifçe.", gl: "Kalçanda.", qu: "Uyluğunun ön tarafında.", ha: "Uyluğunun arkasında.", ad: "Uyluğunun iç tarafında.", abd: "Kalçanın dış yanında.", ca: "Baldırında.", ab: "Karnının ön tarafında.", ob: "Karnının yanlarında." };
+  const KIND = { ch: "Göğüs", chu: "Göğüs", chm: "Göğüs", chl: "Göğüs", fd: "Omuz", sd: "Omuz", rd: "Omuz", tr: "Trapez", bi: "Ön kol", tri: "Arka kol", fa: "Bilek", la: "Sırt", mb: "Sırt", lb: "Bel", gl: "Kalça", qu: "Bacak", ha: "Bacak", ad: "Bacak", abd: "Kalça", ca: "Baldır", ab: "Karın", ob: "Karın" };
+  // Hareketin ana bölgesi, adının yanında: "(Göğüs hareketi)"
+  function kindHTML(en, imgs = stored.imgs) {
+    const k = KIND[itemMain({ id: imgFor(en, imgs), en, mus: targetFor(en)?.mus })];
+    return k ? ` <span class="kind">(${k} hareketi)</span>` : "";
+  }
   const capTr = (s) => s.charAt(0).toLocaleUpperCase("tr-TR") + s.slice(1);
   const musNames = (list) => capTr(list.map((k) => MUS_TR[k] || k).join(" · "));
   const musTarget = (p) => ({ m: musNames(p), f: FEEL[p[0]] || "" });
@@ -540,6 +547,7 @@
       return;
     }
 
+    const chg = changes().filter((c) => c.title === day.title);
     const totalSets = day.exercises.reduce((a, x) => a + x.sets, 0);
     let html = `
       <section class="hero">
@@ -556,8 +564,9 @@
         </div>` : ""}
       </section>`;
 
+    if (chg.length > 1) html += `<div class="chg-bar"><span><i class="red-dot"></i>Bu günde ${chg.length} değişiklik var</span><button class="btn sm" data-chg-all="${esc(day.title)}">Hepsini onayla</button></div>`;
     day.exercises.forEach((ex, i) => {
-      const img = imgFor(ex.en);
+      const img = imgFor(ex.en), c = chg.find((x) => x.now && x.now.en === ex.en && x.now.tr === ex.tr);
       const yt = "https://www.youtube.com/results?search_query=" + encodeURIComponent(ex.en + " nasıl yapılır");
       html += `
       <article class="ex">
@@ -568,7 +577,8 @@
           ${musclePlacardHTML(musclesFor(ex.en, targetFor(ex.en)))}
         </div>
         <div class="ex-body">
-          <h3>${esc(ex.tr)}</h3>
+          ${c ? `<button class="chg-chip" data-chg="${esc(c.id)}"><i class="red-dot"></i>${c.was ? "Değişti" : "Yeni"} · bak ve onayla</button>` : ""}
+          <h3>${esc(ex.tr)}${kindHTML(ex.en)}</h3>
           <div class="en">${esc(ex.en)}</div>
           ${ex.desc ? `<p class="ex-desc">${esc(ex.desc)}</p>` : ""}
           ${targetHTML(targetFor(ex.en))}
@@ -583,6 +593,7 @@
       </article>`;
     });
 
+    for (const c of chg.filter((x) => !x.now)) html += `<button class="chg-gone" data-chg="${esc(c.id)}"><i class="red-dot"></i><span><b>${esc(c.was.tr)}</b> çıkarıldı</span>${icon("right")}</button>`;
     if (R.after) html += `<div class="finish">${icon("walk")}<div><b>Ağırlık bitti mi?</b><br><span>${esc(R.after)}</span></div></div>`;
     sec.innerHTML = html;
   }
@@ -745,7 +756,7 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
         const id = imgFor(ex.en, draftImgs);
         return `<div class="prev-row">
           ${id ? `<button class="thumb-btn" data-act="zoom" data-img="${esc(id)}" aria-label="Büyüt"><img class="thumb" src="${imgSrc(id, 0)}" alt="" loading="lazy"></button>` : `<div class="thumb none">?</div>`}
-          <span class="grow"><b>${esc(ex.tr)}</b><br><span class="muted small">${esc(ex.en)} · <span class="nowrap">${ex.sets} × ${esc(ex.reps)}</span></span></span>
+          <span class="grow"><b>${esc(ex.tr)}</b>${kindHTML(ex.en, draftImgs)}<br><span class="muted small">${esc(ex.en)} · <span class="nowrap">${ex.sets} × ${esc(ex.reps)}</span></span></span>
           <button class="btn sm" data-swap="${esc(ex.en)}" data-tr="${esc(ex.tr)}" data-title="${esc(w.title)}">Değiştir</button>
         </div>`;
       }).join("")}</div>`;
@@ -786,7 +797,7 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
       return;
     }
     if (t.id === "aiUndo") {
-      if (aiUndo != null) { $("#progText").value = aiUndo; aiUndo = null; }
+      if (aiUndo != null) { $("#progText").value = aiUndo; aiUndo = null; draftSwaps = []; }
       renderPreview();
       renderApplyBar({ text: "Geri alındı, program eski haline döndü." });
       return;
@@ -803,7 +814,14 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
       if (res.errors.length) { msg("Kaydedilmedi: önce hataları düzelt.", "bad"); return; }
       const p = { text: $("#progText").value, imgs: draftImgs, targets: draftTargets, savedAt: Date.now() };
       const order = () => PROGRAM.week.map((w) => w?.tag || "").join("|"), before = order();
+      const prevText = stored.text;
       useProgram(p);
+      // Değişen hareketler Program'da işaretlensin (elle "Değiştir"le seçilenler hariç)
+      let baseText = log.base?.t || prevText;
+      for (const w of draftSwaps) baseText = approveSwap(baseText, w.text, w.sw, w.raw);
+      draftSwaps = [];
+      log.base = { t: baseText, u: Date.now() };
+      pruneBase();
       // eski programdan kalan off günü seçimlerini sıfırla: yeni programın OFF günü geçerli olsun
       for (const k of Object.keys(log)) if (k.startsWith("w:")) delete log[k];
       // gün sırası değiştiyse eski "yapmadım" kaydırması yeni programa taşınmasın
@@ -835,6 +853,113 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
     }
   });
 
+  // ---------- Değişen hareketler: onayla / eski haline al ----------
+  // log.base.t: son onaylanan program metni. Gemini ya da şablonla kaydedilen program bununla karşılaştırılır.
+  // Sadece hareket ya da set × tekrar değişmişse sayılır; açıklama ve Türkçe ad düzeltmeleri sayılmaz.
+  function exBlocks(text) {
+    const out = [];
+    String(text || "").split("\n").forEach((raw, line) => {
+      const l = raw.trim();
+      if (l.startsWith("#")) { out.push({ title: l.slice(l.indexOf(":") + 1).trim(), head: raw, line, ex: [] }); return; }
+      const p = l.replace(/^[-•*]\s*/, "").split("|").map((x) => x.trim());
+      if (!out.length || l.startsWith("//") || p.length < 3) return;
+      const b = out[out.length - 1];
+      b.ex.push({ raw, line, at: b.ex.length, tr: p[0], en: p[1], key: enKey(p[1]), sr: p[2].toLowerCase().replace(/\s+/g, "").replace(/[×*]/g, "x").replace(/-/g, "–") });
+    });
+    return out;
+  }
+  function progDiff(base, text) {
+    const olds = exBlocks(base), news = exBlocks(text), free = new Set(olds), list = [];
+    const shared = (a, b) => a.ex.filter((x) => b.ex.some((y) => y.key === x.key)).length;
+    // Her gün, içindeki hareketlere en çok benzeyen eski günle eşleşir; hiç benzemiyorsa aynı sıradakiyle
+    const match = new Map();
+    for (const n of news) {
+      const o = [...free].sort((a, b) => shared(b, n) - shared(a, n))[0];
+      if (o && shared(o, n)) { match.set(n, o); free.delete(o); }
+    }
+    news.forEach((n, i) => { if (!match.has(n) && free.has(olds[i])) { match.set(n, olds[i]); free.delete(olds[i]); } });
+    for (const n of news) {
+      const o = match.get(n) || null;
+      const gone = o ? o.ex.filter((x) => !n.ex.some((y) => y.key === x.key)) : [];
+      for (const x of n.ex) {
+        const same = o && o.ex.find((y) => y.key === x.key);
+        if (same) { if (same.sr !== x.sr) list.push({ n, o, was: same, now: x }); continue; }
+        const k = gone.findIndex((y) => y.at === x.at), was = gone.length ? gone.splice(k < 0 ? 0 : k, 1)[0] : null;
+        list.push({ n, o, was, now: x });
+      }
+      for (const was of gone) list.push({ n, o, was, now: null });
+    }
+    return list.map((c) => ({ ...c, title: c.n.title, id: `${c.n.title}|${c.now?.key || ""}|${c.was?.key || ""}` }));
+  }
+  const changes = () => (log.base?.t ? progDiff(log.base.t, stored.text) : []);
+  const putLine = (text, line, raw) => { const l = text.split("\n"); if (raw == null) l.splice(line, 1); else l[line] = raw; return l.join("\n"); };
+  // Güne hareket ekler: istenen sıraya, yoksa günün sonuna
+  function addLine(text, block, at, raw) {
+    const l = text.split("\n"), prev = block.ex[Math.min(at, block.ex.length) - 1];
+    l.splice((prev ? prev.line : block.line) + 1, 0, raw);
+    return l.join("\n");
+  }
+  // Değişikliği onaylanan programa işler
+  function approveIn(base, c, raw = c.now?.raw) {
+    if (c.was) return putLine(base, c.was.line, c.now ? raw : null);
+    return c.o ? addLine(base, c.o, c.now.at, raw) : `${base.replace(/\s+$/, "")}\n\n${c.n.head}\n${raw}\n`;
+  }
+  function pruneBase() { if (log.base && !changes().length) delete log.base; }
+  // "Değiştir"le elle seçilen hareket işaretlenmez: onaylanan programda da aynısı yapılır
+  function approveSwap(base, text, sw, raw) {
+    const c = progDiff(base, text).find((x) => x.title === sw.title && x.now && x.now.en === sw.en && x.now.tr === sw.tr);
+    if (c) return approveIn(base, c, raw);
+    const key = enKey(sw.en), b = exBlocks(base).filter((x) => x.ex.some((y) => y.key === key)).sort((x, y) => (y.title === sw.title) - (x.title === sw.title))[0];
+    return b ? putLine(base, b.ex.find((y) => y.key === key).line, raw) : base;
+  }
+  let draftSwaps = []; // Düzenle'de Kaydet'i bekleyen elle değişiklikler
+  // Programı kaydeder ve GitHub'a yollar
+  function commitProgram(text, imgs, title, what) {
+    const p = { text, imgs, targets: stored.targets || {}, savedAt: Date.now() };
+    if (!useProgram(p)) { toast("Değiştirilemedi", "Program okunamadı.", true); return false; }
+    const y = window.scrollY;
+    renderAll();
+    if ($("#progText")) renderPreview();
+    window.scrollTo(0, y);
+    if (!token()) { toast(title, `${what}. Sadece bu cihazda; diğerleri için Ayarlar'dan GitHub'a bağlan.`); return true; }
+    pushProgram(p).then(() => toast(title, what), (e) => toast("Sadece bu cihazda değişti", e.message, true));
+    return true;
+  }
+  const srText = (x) => x.sr.replace("x", " × ");
+  function openChange(id) {
+    const c = changes().find((x) => x.id === id);
+    if (!c) return;
+    const side = (label, x) => { const img = x && imgFor(x.en); return `<div class="chg-side"><small>${label}</small>${x ? `${img ? animHTML(img, x.tr, true) : ""}<b>${esc(x.tr)}</b><span class="muted small">${esc(srText(x))}</span>` : `<span class="chg-none">Yok</span>`}</div>`; };
+    swap = null;
+    $("#sheet").innerHTML = `<div class="sheet-panel swap" role="dialog" aria-label="Değişen hareket">
+      <div class="swap-head"><div><h3>${!c.was ? "Yeni hareket eklendi" : !c.now ? "Hareket çıkarıldı" : c.was.key === c.now.key ? "Set sayısı değişti" : "Hareket değişti"}</h3></div>
+        <button class="icon-btn ghost" data-sheet-close aria-label="Kapat">${icon("x")}</button></div>
+      <div class="chg-sides">${side("Önceki", c.was)}${side("Şimdi", c.now)}</div>
+      <div class="swap-actions"><button class="btn" data-chg-undo="${esc(c.id)}">Eski haline al</button><button class="btn primary" data-chg-ok="${esc(c.id)}">Onayla</button></div>
+    </div>`;
+    $("#sheet").hidden = false;
+    requestAnimationFrame(() => $("#sheet").classList.add("open"));
+  }
+  document.addEventListener("click", (ev) => {
+    const t = ev.target.closest("[data-chg], [data-chg-ok], [data-chg-undo], [data-chg-all]");
+    if (!t) return;
+    const d = t.dataset;
+    if (d.chg != null) { openChange(d.chg); return; }
+    const keepY = () => { const y = window.scrollY; renderAll(); window.scrollTo(0, y); };
+    if (d.chgAll != null) {
+      for (let c, n = 0; n < 60 && (c = changes().find((x) => x.title === d.chgAll)); n++) log.base = { t: approveIn(log.base.t, c), u: Date.now() };
+      pruneBase(); save(); keepY(); toast("Değişiklikler onaylandı");
+      return;
+    }
+    const c = changes().find((x) => x.id === (d.chgOk ?? d.chgUndo));
+    closeSheet();
+    if (!c) return;
+    if (d.chgOk != null) { log.base = { t: approveIn(log.base.t, c), u: Date.now() }; pruneBase(); save(); keepY(); toast("Onaylandı"); return; }
+    const text = c.now ? putLine(stored.text, c.now.line, c.was ? c.was.raw : null) : addLine(stored.text, c.n, c.was.at, c.was.raw);
+    if (!commitProgram(text, stored.imgs, "Eski haline alındı", c.was ? c.was.tr : `${c.now.tr} çıkarıldı`)) return;
+    pruneBase(); save(); keepY();
+  });
+
   // ---------- Hareketi değiştir: aynı kastan kolay hareketler, büyük izle, değiştir / vazgeç ----------
   const GROUPS = { push: ["ch", "chu", "chm", "chl", "fd", "sd", "tri"], pull: ["la", "mb", "rd", "bi", "tr", "fa"], leg: ["qu", "ha", "gl", "abd", "ad", "ca", "lb"], core: ["ab", "ob"] };
   const GROUP_TR = { push: "itiş", pull: "çekiş", leg: "bacak", core: "karın" };
@@ -864,7 +989,7 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
     const n = fold1(`${x.tr} ${x.en}`);
     return words.every((w) => { const t = w.length >= 4 && Object.keys(TOOLS).find((k) => k.startsWith(w) || w.startsWith(k)); return n.includes(w) || (t && new RegExp(TOOLS[t]).test(n)); });
   };
-  const itemMus = (x) => TARGETS[enKey(x.en)]?.mus || splitChest((typeof EX_MUS !== "undefined" && EX_MUS[x.id]) || "", `${x.en} ${x.id}`);
+  const itemMus = (x) => x.mus || TARGETS[enKey(x.en)]?.mus || splitChest((typeof EX_MUS !== "undefined" && EX_MUS[x.id]) || "", `${x.en} ${x.id}`);
   const itemMain = (x) => parseMus(itemMus(x)).p[0] || "";
   const SWAP_STEP = 40; // aramada bir seferde gösterilen hareket sayısı
   let swap = null; // { tr, en, title, edit, q, pick, limit, top }
@@ -949,20 +1074,16 @@ Türkçe ad | İngilizce ad | 4x10–12 | Kısa açıklama
     const imgs = { ...swapImgs(), [enKey(onlyImg ? swap.en : x.en)]: x.id };
     closeSheet();
     if (!onlyImg && text === base) { toast("Değiştirilemedi", "Hareket programda bulunamadı.", true); return; }
+    const raw = onlyImg ? "" : text.split("\n").find((l, n) => l !== base.split("\n")[n]);
     if (!clean) { // Düzenle'de kaydedilmemiş başka değişiklik var: önizlemeye ekle, Kaydet'i bekle
+      if (!onlyImg) draftSwaps.push({ text: base, sw: { ...swap }, raw });
       $("#progText").value = text; draftImgs = imgs; renderPreview();
       toast("Önizlemeye eklendi", "Geçerli olması için Kaydet'e bas.");
       return;
     }
-    const p = { text, imgs, targets: stored.targets || {}, savedAt: Date.now() };
-    if (!useProgram(p)) { toast("Değiştirilemedi", "Program okunamadı.", true); return; }
-    const y = window.scrollY;
-    renderAll();
-    if ($("#progText")) renderPreview();
-    window.scrollTo(0, y);
-    const done = onlyImg ? "Görsel değişti" : "Hareket değişti", what = onlyImg ? swap.tr : `${swap.tr} → ${x.tr}`;
-    if (!token()) { toast(done, `${what}. Sadece bu cihazda; diğerleri için Ayarlar'dan GitHub'a bağlan.`); return; }
-    pushProgram(p).then(() => toast(done, what), (e) => toast("Sadece bu cihazda değişti", e.message, true));
+    if (!onlyImg && log.base) { log.base = { t: approveSwap(log.base.t, base, swap, raw), u: Date.now() }; }
+    if (!commitProgram(text, imgs, onlyImg ? "Görsel değişti" : "Hareket değişti", onlyImg ? swap.tr : `${swap.tr} → ${x.tr}`)) return;
+    if (log.base) { pruneBase(); save(); renderTabs(); }
   }
   $("#sheet").addEventListener("click", (ev) => {
     if (!swap) return;
