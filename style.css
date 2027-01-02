@@ -464,9 +464,8 @@ span.muted .linkbtn { display: inline; padding: 0; font-size: inherit; }
 
 /* ============ Günün kaydı ============ */
 .entries { display: grid; gap: 2px; margin: 12px 0 6px; }
-.entry { display: grid; grid-template-columns: 48px 1fr auto; gap: 10px; align-items: start; padding: 10px 4px; border-top: .5px solid var(--line-2); }
+.entry { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-top: .5px solid var(--line-2); }
 .entry:first-child { border-top: 0; }
-.entry-time { font-weight: 600; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; padding-top: 1px; }
 .entry-body { font-size: 15px; min-width: 0; }
 .entry-items { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
 .entry-items b { color: var(--text); font-weight: 600; }
@@ -485,7 +484,6 @@ span.muted .linkbtn { display: inline; padding: 0; font-size: inherit; }
 .login-form input { height: 46px; padding: 0 14px; background: var(--fill); color: var(--text); border: 1px solid transparent; border-radius: var(--r-sm); font: inherit; font-size: 15px; }
 .login-form input:focus { outline: none; border-color: var(--accent); }
 .card-note { margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--accent-soft); font-size: 14px; }
-.entry.pending .entry-time { color: var(--muted); }
 .entry.pending .entry-body > div:first-child { color: var(--muted); }
 
 /* ============ Kas etiketi (görselin köşesinde) ============ */
@@ -598,7 +596,7 @@ span.muted .linkbtn { display: inline; padding: 0; font-size: inherit; }
 .add-row input:focus { outline: none; border-color: var(--accent); }
 .add-row .btn { height: 44px; }
 .entry-side { flex-direction: row; gap: 2px; align-items: center; }
-.entry.editing .entry-body { grid-column: 2 / 4; }
+.entry.editing .entry-body { grid-column: 1 / -1; }
 .edit-entry { border-radius: var(--r-md); }
 
 /* Hafta kaydırma geçişi */

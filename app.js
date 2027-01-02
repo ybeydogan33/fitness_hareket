@@ -1185,12 +1185,12 @@ Görevin yeni notu kalemlere ayırmak:
 1) Yediği/içtiği her şey ayrı kalem: name (miktarıyla, ör. "2 haşlanmış yumurta"), kcal, protein. Türkiye'deki tipik porsiyonlara göre makul tahmin; miktar yoksa orta porsiyon. Yağ, şeker, sos gibi gizli kalorileri unutma.
 2) Hareketler ayrı kalem: name, kcal = kullanıcının kilosuna göre MET mantığıyla SADECE EK yakım (dinlenme metabolizması ayrıca hesaplanıyor, ekleme).
 3) Notta günün TOPLAM adım sayısı geçiyorsa ("adımım 11.000 oldu", "bugün 9000 adım") onu {"name":"Günlük adım (N)","kcal":...,"steps":N} olarak yaz: bu, günün önceki adım kaydının yerine geçer. Yürüyüş bandı kayıtlarını adımdan DÜŞME: kullanıcı bantta telefon taşımıyor, günlük adım bant dışıdır. Sadece dışarıda yapılıp ayrıca yazılmış yürüyüşler varsa (telefon onları da saydığı için) o yürüyüşlerin payını adım kalorisinden düş, iki kere sayma.
-4) Notta saat geçiyorsa ("8'de", "saat 10:30", "öğlen 1'de") time alanına "08:00" biçiminde yaz; geçmiyorsa null.
+4) Kalemleri notta yazıldığı SIRAYLA ver, sırayı değiştirme (ör. "yumurtalı ekmek, latte" → önce yumurtalı ekmek, sonra latte). Notta saat geçerse yok say, kalem adına yazma.
 5) Önceki kayıtlarda zaten yazılmış bir şeyi tekrar yazıyorsa ve aynı şey olduğu açıksa tekrar sayma, note'ta belirt.
 6) Not yemek ya da hareket içermiyorsa (soru, sohbet) diziler boş kalsın; note'ta kısaca "Bunu Sohbet'e sorabilirsin" de.
 note: en fazla 1 kısa cümle (gerekmiyorsa boş).
 Sadece şu JSON'u döndür:
-{"time":null,"foods":[{"name":"...","kcal":0,"protein":0}],"activities":[{"name":"...","kcal":0}],"note":""}`;
+{"foods":[{"name":"...","kcal":0,"protein":0}],"activities":[{"name":"...","kcal":0}],"note":""}`;
 
   const gemModels = () => { const m = localStorage.getItem(GEM_MODEL_KEY); return m ? [m, ...GEM_MODELS.filter((x) => x !== m)] : GEM_MODELS; };
   // parts: tek kullanıcı mesajı; ya da contents: [{role, parts}] (sohbet)
@@ -1412,7 +1412,7 @@ Sadece şu JSON'u döndür:
   }
   const profileLine = () => `Profil: ${profile.sex === "e" ? "Erkek" : "Kadın"}, ${profile.age} yaş, ${profile.height} cm, ${profile.weight} kg. Hiç hareket etmeden günlük yakımı ~${fmt(baseBurn(profile))} kcal.`;
   function askEntry(k, text, skipId) {
-    const prev = (cal[k]?.entries || []).filter((e) => e.id !== skipId).map((e) => `- ${e.time} · ${e.text} → ${[...e.foods.map((f) => `${f.name} ${f.kcal} kcal`), ...e.acts.map((a) => `${a.name} −${a.kcal} kcal`)].join(", ") || "kalem yok"}`).join("\n");
+    const prev = (cal[k]?.entries || []).filter((e) => e.id !== skipId).map((e) => `- ${e.text} → ${[...e.foods.map((f) => `${f.name} ${f.kcal} kcal`), ...e.acts.map((a) => `${a.name} −${a.kcal} kcal`)].join(", ") || "kalem yok"}`).join("\n");
     return gemini(SYS, [{ text: `${profileLine()}\nTarih: ${longDate(k)}. Şu an saat: ${hhmmNow()}.\n\nO günün önceki kayıtları:\n${prev || "(henüz yok)"}${isSkipped(k) ? "\n\nKullanıcı bu gün ağırlık antrenmanı YAPMADIĞINI işaretledi: ağırlık antrenmanı ya da ağırlık hareketi kalemi ekleme, notta geçiyorsa note'ta \"Bu gün yapmadım olarak işaretli\" de. Yürüyüş, bant ve adım normal eklenir." : ""}\n\nYENİ NOT:\n${text}` }], 0.2, null, true, false, "entry"); // kalori hesabı: en iyi model (önce Flash)
   }
   const hhmmNow = () => new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
@@ -1533,7 +1533,7 @@ Bağlam:
 ${profileLine()}
 Günlük kalori açığı hedefi: ${b.goal} kcal. Buna göre günlük yemesi gereken yaklaşık: ${fmt(b.target)} kcal.
 Şu an: ${now}. Bugünkü antrenman: ${todayWorkout() || "bilinmiyor"}.
-${r ? `Bugünün kaydı (saatleriyle): ${(r.entries || []).map((e) => `${e.time} ${e.foods.map((f) => f.name).join(", ") || e.text}`).join("; ") || r.foods.map((f) => f.name).join(", ")}. Toplam ${fmt(r.intake)} kcal yemiş, kalan bütçe ~${fmt(b.target - r.intake)} kcal.` : "Bugün için kayıt yok; sohbette yediğini söylediklerini hesaba kat."}
+${r ? `Bugünün kaydı (yazdığı sırayla): ${(r.entries || []).map((e) => `${e.foods.map((f) => f.name).join(", ") || e.text}`).join("; ") || r.foods.map((f) => f.name).join(", ")}. Toplam ${fmt(r.intake)} kcal yemiş, kalan bütçe ~${fmt(b.target - r.intake)} kcal.` : "Bugün için kayıt yok; sohbette yediğini söylediklerini hesaba kat."}
 ${pd ? `Önceki günlerin özeti:\n${pd}` : "Önceki günlerden kayıt yok."}`;
     const keepW = weekOffset; weekOffset = 0; // bu haftanın gerçek sırası (off günü ve "yapmadım" kaydırması dahil)
     const days = weekPlan().map((w, i) => `${DAY_NAMES[i]}: ${w.rest ? "off" : isSkipped(iso(dateFor(i))) ? `yapılmadı (${w.title})` : w.title}`).join("; ");
@@ -1544,7 +1544,7 @@ Kullanıcı hakkında:
 ${profileOk() ? profileLine() : "(profil girilmemiş)"}
 Kilo veriyor; günlük kalori açığı hedefi ${b.goal} kcal. Haftalık program: ${days}. Sabah ve antrenman sonrası eğimli yürüyüş yapıyor.
 Şu an: ${now}. Bugünkü antrenman: ${todayWorkout() || "bilinmiyor"}.
-Günlük yemesi gereken yaklaşık: ${fmt(b.target)} kcal. ${r ? `Bugün kayıtlı: ${(r.entries || []).map((e) => `${e.time} ${e.foods.map((f) => f.name).join(", ") || e.text}`).join("; ") || r.foods.map((f) => f.name).join(", ")} — toplam ${fmt(r.intake)} kcal; kalan bütçe ~${fmt(b.target - r.intake)} kcal.` : "Bugün için kalori kaydı yok."}
+Günlük yemesi gereken yaklaşık: ${fmt(b.target)} kcal. ${r ? `Bugün kayıtlı: ${(r.entries || []).map((e) => `${e.foods.map((f) => f.name).join(", ") || e.text}`).join("; ") || r.foods.map((f) => f.name).join(", ")} — toplam ${fmt(r.intake)} kcal; kalan bütçe ~${fmt(b.target - r.intake)} kcal.` : "Bugün için kalori kaydı yok."}
 ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   }
 
@@ -1812,20 +1812,21 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   });
 
   // Kayıt: { id, ts, time "HH:MM", text, foods, acts, note }. Günün toplamı kayıtlardan hesaplanır.
-  function entryFrom(text, data, fallbackTime) {
-    const tm = /^\d{1,2}[:.]\d{2}$/.test(String(data.time || "")) ? String(data.time).replace(".", ":").padStart(5, "0") : fallbackTime;
+  // ts: notun yazıldığı an; listedeki sıra buna göredir
+  function entryFrom(text, data, ts) {
     return {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-      ts: Date.now(),
-      time: tm,
+      ts: ts || Date.now(),
       text,
       foods: (data.foods || []).map((f) => ({ name: String(f.name || "?"), kcal: n0(f.kcal), protein: n0(f.protein) })),
       acts: (data.activities || []).map((a) => ({ name: String(a.name || "?"), kcal: n0(a.kcal), ...(a.steps ? { steps: n0(a.steps) } : {}) })),
       note: String(data.note || ""),
     };
   }
+  // Yazılış sırası: ilk yazılan en üstte
+  const inOrder = (entries) => [...entries].sort((a, b) => a.ts - b.ts);
   function dayFromEntries(entries, old) {
-    const list = fixQuickSteps([...entries]).sort((a, b) => (a.time || "").localeCompare(b.time || "") || a.ts - b.ts);
+    const list = fixQuickSteps(inOrder(entries));
     const foods = list.flatMap((e) => e.foods);
     // Adım: günün toplamıdır, sadece en son yazılan geçerli
     const stepActs = list.flatMap((e) => e.acts.filter((a) => a.steps).map((a) => ({ ...a, ts: e.ts })));
@@ -1834,7 +1835,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const intake = foods.reduce((s, f) => s + f.kcal, 0);
     const base = baseBurn(profile);
     const burn = base + acts.reduce((s, a) => s + a.kcal, 0);
-    return { entries: list, text: list.map((e) => `${e.time} ${e.text}`).join("\n"), foods, acts, intake, base, burn, protein: foods.reduce((s, f) => s + f.protein, 0), deficit: burn - intake, note: "", u: Date.now() };
+    return { entries: list, text: list.map((e) => e.text).join("\n"), foods, acts, intake, base, burn, protein: foods.reduce((s, f) => s + f.protein, 0), deficit: burn - intake, note: "", u: Date.now() };
   }
   // ---------- Hızlı ekle (Gemini'siz, sabit hesap) ----------
   // Kayıtta q alanı: "drink:<id>", "steps", "workout", "tread". Hesaplar sadece EK yakımı verir (BMR × 1.2 ayrıca sayılıyor).
@@ -1961,14 +1962,12 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   }
   const toastDay = (k) => (k === iso(today) ? "" : `${dayLabel(k)} · `);
   // Hızlı kaydı güne ekle (aynı türdeki eskisinin yerine geçebilir)
-  // Yeni ya da güncellenen kayıt, Gemini'yle eklenenler gibi eklendiği saatle (listenin sonuna) girer.
-  // keepTime: sadece azaltmada (−) kayıt yerinde kalır.
-  function addQuick(k, e, replaceQ, keepTime) {
+  // Yeni kayıt listenin sonuna girer; çay/kahve sayısı değişince ilk eklendiği yerde kalır.
+  // Adımda en son yazılan geçerli olduğu için onun sırası güncellenir.
+  function addQuick(k, e, replaceQ) {
     let list = entriesOf(k);
     const old = replaceQ && list.find((x) => x.q === replaceQ);
-    const stay = old && keepTime;
-    const time = stay ? old.time : k === iso(today) ? hhmmNow() : "—";
-    const full = { id: old ? old.id : Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ts: stay ? old.ts : Date.now(), time, note: "", foods: [], acts: [], ...e };
+    const full = { id: old ? old.id : Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ts: old && replaceQ !== "steps" ? old.ts : Date.now(), note: "", foods: [], acts: [], ...e };
     list = old ? list.map((x) => (x.id === old.id ? full : x)) : [...list, full];
     list = list.filter((x) => x.foods.length || x.acts.length);
     if (list.length) cal[k] = dayFromEntries(list, cal[k]); else delete cal[k];
@@ -2008,7 +2007,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       const d = DRINKS.find((x) => x.id === t.dataset.quickDrink);
       const cur = entriesOf(k).find((e) => e.q === "drink:" + d.id)?.n || 0;
       const n = Math.max(0, cur + (+t.dataset.delta || 1));
-      if (n !== cur) addQuick(k, drinkEntry(d, n), "drink:" + d.id, n < cur);
+      if (n !== cur) addQuick(k, drinkEntry(d, n), "drink:" + d.id);
       return true;
     }
     const kind = t.dataset.quick;
@@ -2048,7 +2047,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const r = cal[k];
     if (!r) return [];
     if (Array.isArray(r.entries)) return r.entries;
-    return [{ id: "eski", ts: r.u || Date.now(), time: "gün sonu", text: r.text || "Gün sonu kaydı", foods: r.foods || [], acts: r.acts || [], note: r.note || "" }];
+    return [{ id: "eski", ts: r.u || Date.now(), text: r.text || "Gün sonu kaydı", foods: r.foods || [], acts: r.acts || [], note: r.note || "" }];
   }
 
   function dayLabel(k) {
@@ -2079,9 +2078,9 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   }
   // Günün kalemleri, ait oldukları kayıtla birlikte (adım: sadece en son yazılan geçerli)
   function dayItems(k) {
-    const list = [...entriesOf(k)].sort((a, b) => (a.time || "").localeCompare(b.time || "") || a.ts - b.ts);
-    const foods = list.flatMap((e) => e.foods.map((f, i) => ({ ...f, eid: e.id, i, time: e.time })));
-    const acts = list.flatMap((e) => e.acts.map((a, i) => ({ ...a, eid: e.id, i, ts: e.ts, time: e.time, q: e.q, text: e.acts.length === 1 ? e.text : "" })));
+    const list = inOrder(entriesOf(k));
+    const foods = list.flatMap((e) => e.foods.map((f, i) => ({ ...f, eid: e.id, i })));
+    const acts = list.flatMap((e) => e.acts.map((a, i) => ({ ...a, eid: e.id, i, ts: e.ts, q: e.q, text: e.acts.length === 1 ? e.text : "" })));
     const steps = acts.filter((a) => a.steps).sort((a, b) => a.ts - b.ts);
     return { foods, acts: [...acts.filter((a) => !a.steps), ...steps.slice(-1)] };
   }
@@ -2127,7 +2126,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       const text = ($("#eText")?.value || "").trim();
       editItem = null;
       if (text.length < 2 || text === e.text) return;
-      pendingQ.push({ id: Date.now().toString(36), k, text, time: e.time, replace: id });
+      pendingQ.push({ id: Date.now().toString(36), k, text, replace: id });
       savePending();
       processQueue();
       return;
@@ -2162,14 +2161,13 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const tempo = [inc != null ? `${dec(inc)} eğim` : "", spd != null ? `${dec(spd)} hız` : ""].filter(Boolean).join(" · ");
     return { min: h != null || m != null ? n0((h || 0) * 60 + (m || 0)) : null, tempo };
   }
-  const timeTag = (t) => (/^\d/.test(t || "") ? `<small class="muted">${esc(t)}</small> ` : "");
   // Kaç kayıt olursa olsun tek satır: toplam kalori + kayıt sayısı; basınca her kayıt alt alta
   function walksHTML(k, walks) {
     if (!walks.length) return "";
     const list = walks.map((a) => ({ ...a, ...walkInfo(a) }));
     // Bir kaydın süresi bilinmiyorsa eksik toplam gösterme
     const mins = list.every((a) => a.min != null) ? ` · ${list.reduce((s, a) => s + a.min, 0)} dk` : "";
-    const rows = list.map((a) => itemLine(k, a, "a", timeTag(a.time) + (a.tempo && a.min != null ? `<strong>${a.min} dk</strong><small class="line-sub">${esc(a.tempo)}</small>` : esc(a.name)))).join("");
+    const rows = list.map((a) => itemLine(k, a, "a", a.tempo && a.min != null ? `<strong>${a.min} dk</strong><small class="line-sub">${esc(a.tempo)}</small>` : esc(a.name))).join("");
     const open = walkOpen || list.some((a) => a.eid === editItem);
     return `<div class="walk-group ${open ? "open" : ""}">
       <button class="cal-line walk-head" data-walk-toggle aria-expanded="${open}"><span>${two("Yürüyüş / koşu bandı", `${list.length} kayıt${mins}`)}</span><b>${fmt(list.reduce((s, a) => s + a.kcal, 0))}</b><i class="line-gap">${icon("right")}</i></button>
@@ -2204,7 +2202,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     return `<section class="card cal-result">
       ${r.note ? `<p class="cal-note">${icon("sparkle")} ${esc(r.note)}</p>` : ""}
       <h3 class="cal-h"><span>Yediklerin</span><b>${fmt(r.intake)}</b></h3>
-      ${foods.map((f) => itemLine(k, f, "f", `${esc(f.name)}${f.time && /^\d/.test(f.time) ? `<small class="line-sub">${esc(f.time)}</small>` : ""}`)).join("") || `<p class="muted small">Yemek yazılmamış.</p>`}
+      ${foods.map((f) => itemLine(k, f, "f", esc(f.name))).join("") || `<p class="muted small">Yemek yazılmamış.</p>`}
       <h3 class="cal-h"><span>Yaktıkların</span><b>${fmt(r.burn)}</b></h3>
       <div class="cal-line"><span>${two("Temel yakım", "nefes, sindirim, oturma")}</span><b>${fmt(r.base)}</b><i class="line-gap"></i></div>
       ${burnedHTML(k)}
@@ -2291,7 +2289,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         try {
           const data = await askEntry(item.k, item.text, item.replace);
           if (!pendingQ.some((x) => x.id === item.id)) continue; // bu sırada vazgeçildi
-          const e = entryFrom(item.text, data, item.time);
+          const e = entryFrom(item.text, data, item.ts);
           const list = entriesOf(item.k);
           const old = item.replace && list.find((x) => x.id === item.replace);
           if (item.replace && !old) { pendingQ = pendingQ.filter((x) => x.id !== item.id); savePending(); refreshCal(); continue; } // bu sırada silindi
@@ -2315,7 +2313,6 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   }
   function pendingHTML(x) {
     return `<div class="entry pending">
-      <span class="entry-time">${esc(x.time)}</span>
       <div class="entry-body"><div>${esc(x.text)}</div>
         <div class="entry-items">${x.err ? `<span class="bad">Hesaplanamadı: ${esc(x.err)}</span>` : `<span class="typing">${icon("sparkle")} hesaplanıyor…</span>`}</div></div>
       <div class="entry-side">${x.err ? `<button class="btn sm-ghost" data-pend-retry="${esc(x.id)}">Tekrar dene</button>` : ""}
@@ -2326,12 +2323,12 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   let editingEntry = null;        // düzenlenen kaydın kimliği
   function entryHTML(e) {
     if (pendingQ.some((x) => x.replace === e.id && !x.err)) {
-      return `<div class="entry pending"><span class="entry-time">${esc(e.time)}</span>
+      return `<div class="entry pending">
         <div class="entry-body"><div>${esc((pendingQ.find((x) => x.replace === e.id) || {}).text || e.text)}</div>
         <div class="entry-items"><span class="typing">${icon("sparkle")} yeniden hesaplanıyor…</span></div></div><div class="entry-side"></div></div>`;
     }
     if (editingEntry === e.id) {
-      return `<div class="entry editing"><span class="entry-time">${esc(e.time)}</span>
+      return `<div class="entry editing">
         <div class="entry-body">
           <textarea id="editEntryText" class="chat-input edit-entry" rows="1">${esc(e.text)}</textarea>
           <div class="btn-row" style="margin-top:8px"><button class="btn primary" data-entry-save="${esc(e.id)}">Güncelle</button><button class="btn" data-entry-cancel>Vazgeç</button></div>
@@ -2341,7 +2338,6 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const items = [...e.foods.map((f) => `${esc(f.name)} <b>+${fmt(f.kcal)}</b>`), ...e.acts.map((a) => `${esc(a.name)} <b class="good">−${fmt(a.kcal)}</b>`)];
     const open = openEntries.has(e.id);
     return `<div class="entry ${open ? "open" : ""}">
-      <span class="entry-time">${esc(e.time)}</span>
       <div class="entry-body" data-entry-toggle="${esc(e.id)}" role="button" aria-expanded="${open}">
         <div>${esc(e.text)}</div>
         ${open ? `${items.length ? `<div class="entry-items">${items.join(" · ")}</div>` : ""}
@@ -2357,7 +2353,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   function dayCardHTML() {
     const isToday = calDate === iso(today);
     // Gemini'ye yazdığın mesajlar (hızlı eklenenler hariç; onlar alttaki listede) ve hesaplanmakta olanlar
-    const msgs = entriesOf(calDate).filter((e) => !e.q);
+    const msgs = inOrder(entriesOf(calDate)).filter((e) => !e.q);
     const pend = pendingQ.filter((x) => x.k === calDate && (!x.replace || x.err));
     return `<section class="card add">
         <h2>${isToday ? "Ne yedin, ne yaptın?" : esc(dayLabel(calDate)) + " için ekle"}</h2>
@@ -2495,7 +2491,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       const text = $("#calText").value.trim();
       if (text.length < 3) { calMsg("Ne yediğini ya da ne yaptığını yaz.", "bad"); return; }
       const k = calDate;
-      pendingQ.push({ id: Date.now().toString(36), k, text, time: k === iso(today) ? hhmmNow() : "—" });
+      pendingQ.push({ id: Date.now().toString(36), k, text, ts: Date.now() });
       savePending();
       clearDraft("calText");
       renderCal();
@@ -2533,7 +2529,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       if (!e || text.length < 2) return;
       editingEntry = null;
       if (text === e.text) { renderCal(); restoreDrafts(); return; }
-      pendingQ.push({ id: Date.now().toString(36), k: calDate, text, time: e.time, replace: id });
+      pendingQ.push({ id: Date.now().toString(36), k: calDate, text, replace: id });
       savePending();
       renderCal(); restoreDrafts();
       processQueue();
