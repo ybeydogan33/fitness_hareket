@@ -1487,7 +1487,7 @@ Sadece şu JSON'u döndür:
   const msgsOn = (d, kind) => Object.values(threads).filter((t) => !kind || t.kind === kind)
     .flatMap((t) => t.msgs).filter((m) => m.r === "u" && msgDay(m) === d).sort((a, b) => a.ts - b.ts);
 
-  const SYS_FOOD = `Sen kilo vermeye çalışan, ağırlık antrenmanı yapan birine yemek seçiminde yardım eden bir beslenme asistanısın. Kullanıcıyla günlerce süren tek bir sohbet içindesin: her mesajın başında [tarih saat] yazar, önceki mesajları hatırla. Hangi öğün olduğunu saatten anla. Her gün yeni bir kalori bütçesi başlar. Kullanıcı Türkçe yazar; bazen menü, market rafı, yemek uygulaması ya da tabak ekran görüntüsü/fotoğrafı yollar.
+  const SYS_FOOD = `Sen kilo vermeye çalışan, ağırlık antrenmanı yapan birine yemek seçiminde yardım eden bir beslenme asistanısın. Kullanıcıyla günlerce süren tek bir sohbet içindesin: her mesajın başındaki [tarih saat] sadece sana bilgidir, cevabına ASLA yazma; önceki mesajları hatırla. Hangi öğün olduğunu saatten anla. Her gün yeni bir kalori bütçesi başlar. Kullanıcı Türkçe yazar; bazen menü, market rafı, yemek uygulaması ya da tabak ekran görüntüsü/fotoğrafı yollar.
 Kurallar:
 - Kullanıcı genelde doğrudan sorar: "bu mu bu mu?", "şunu yiyebilir miyim?". Görseldeki ya da yazılan HER seçeneği ayrı değerlendir: kalorisi, proteini, net kararı ve kısa sebebi. Seçenek yoksa Türkiye'de kolay bulunan 3-4 öneri sen üret.
 - answer: ilk cümlede net seçimi söyle ("X'i ye, Y'yi yeme."), sonra en fazla 1-2 cümle.
@@ -1500,7 +1500,7 @@ Kurallar:
 Sadece şu JSON'u döndür:
 {"answer":"net cevap","options":[{"name":"...","portion":"...","kcal":0,"protein":0,"verdict":"en iyi","why":"kısa sebep"}],"tip":"kısa ek öneri (yoksa boş)"}`;
 
-  const SYS_GENEL = `Sen kullanıcının kişisel asistanısın; her konuda sohbet edebilirsin (spor, sağlık, beslenme, günlük hayat, ders, teknoloji, ne olursa). Kullanıcıyla günlerce süren tek bir sohbet içindesin: her mesajın başında [tarih saat] yazar, önceki mesajları hatırla.
+  const SYS_GENEL = `Sen kullanıcının kişisel asistanısın; her konuda sohbet edebilirsin (spor, sağlık, beslenme, günlük hayat, ders, teknoloji, ne olursa). Kullanıcıyla günlerce süren tek bir sohbet içindesin: her mesajın başındaki [tarih saat] sadece sana bilgidir, cevabına ASLA yazma; önceki mesajları hatırla.
 - Türkçe, samimi ve net konuş. Gerektiği kadar uzun yaz; kısa soruya kısa cevap ver.
 - Biçim: düz metin; gerekirse **kalın** ve "- " ile başlayan maddeler kullan. Başlık (#) ve tablo kullanma.
 - Spor/sağlık sorularında kullanıcının bilgilerini (aşağıda) dikkate al. Dizinden rahatsız; dizi zorlamayan öneriler ver.
@@ -1590,6 +1590,8 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.readAsDataURL(b); });
   }
   const stamp = (ts) => new Date(ts).toLocaleString("tr-TR", { day: "numeric", month: "short", weekday: "short", hour: "2-digit", minute: "2-digit" });
+  // Gemini, mesajların başındaki [2 Oca Cumartesi 11:29] damgasını bazen cevabına kopyalar: temizle
+  const noStamp = (s) => String(s || "").replace(/^(\s*\[\d{1,2} [^\]\n]{2,40}?\d{1,2}[:.]\d{2}[^\]\n]{0,20}\]\s*)+/, "").trim();
   async function chatContents(all) {
     const list = all.slice(-MEMORY);
     // Son 4 görsel gerçekten gönderilir, daha eskileri metinle belirtilir (önceki cevaplar zaten içeriyor)
@@ -1611,7 +1613,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
         if (last && last.role === "user") last.parts.push(...parts); else contents.push({ role: "user", parts });
       } else if (m.r === "m") {
         if (!contents.length) continue; // konuşma kullanıcıyla başlamalı
-        contents.push({ role: "model", parts: [{ text: m.d ? JSON.stringify(m.d) : String(m.x || "") }] });
+        contents.push({ role: "model", parts: [{ text: m.d ? JSON.stringify(m.d) : noStamp(m.x) }] });
       }
     }
     return contents;
@@ -1628,10 +1630,10 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
     const contents = await chatContents(t.msgs);
     if (kind === "food") {
       const d = await gemini(sysFor(kind), null, 0.4, contents, true, true, "food"); // Ne yesem?: önce Flash-Lite, Flash hakkı kalori hesabına kalsın
-      t.msgs.push({ r: "m", d: { answer: String(d.answer || ""), options: Array.isArray(d.options) ? d.options : [], tip: String(d.tip || "") }, model: lastModel, ts: Date.now() });
+      t.msgs.push({ r: "m", d: { answer: noStamp(d.answer), options: Array.isArray(d.options) ? d.options : [], tip: String(d.tip || "") }, model: lastModel, ts: Date.now() });
     } else if (kind === "edit") {
       const r = await gemini(sysFor(kind), null, 0.4, contents, true, false, "edit");
-      const m = { r: "m", x: String(r.reply || "").trim(), model: lastModel, ts: Date.now() };
+      const m = { r: "m", x: noStamp(r.reply), model: lastModel, ts: Date.now() };
       if (r.program && String(r.program).trim()) {
         const res = parseProgram(String(r.program));
         if (res.errors.length) m.x += "\n\n(Önerdiğim program şablona uymadı, uygulanmadı. Tekrar \"uygula\" yazabilirsin.)";
@@ -1640,7 +1642,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       t.msgs.push(m);
     } else {
       const x = await gemini(sysFor(kind), null, 0.7, contents, false, true, "genel"); // Sohbet: önce Flash-Lite
-      t.msgs.push({ r: "m", x: String(x || "").trim(), model: lastModel, ts: Date.now() });
+      t.msgs.push({ r: "m", x: noStamp(x), model: lastModel, ts: Date.now() });
     }
     saveThread(t.id);
   }
@@ -1708,7 +1710,7 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
             ${m.imgs?.length ? `<div class="msg-imgs">${m.imgs.map((x) => `<img src="${esc(imgURL(x))}" alt="" loading="lazy" data-zoom-img="${esc(imgURL(x))}">`).join("")}</div>` : ""}
             ${m.t ? `<div>${esc(m.t)}</div>` : ""}
             <span class="msg-time">${m.meal ? esc(m.meal) + " · " : ""}${hhmm(m.ts)}</span></div></div>`
-        : `<div class="msg ai">${m.d ? askResultHTML(m.d) : `<div class="ai-text">${textHTML(m.x || "")}${m.applied ? `<div class="applied-tag">✓ Programa uygulandı · aşağıda kontrol et, Kaydet'e bas</div>` : ""}</div>`}<span class="msg-time">${hhmm(m.ts)}${m.model ? " · " + esc(shortModel(m.model)) : ""}</span></div>`;
+        : `<div class="msg ai">${m.d ? askResultHTML(m.d) : `<div class="ai-text">${textHTML(noStamp(m.x))}${m.applied ? `<div class="applied-tag">✓ Programa uygulandı · aşağıda kontrol et, Kaydet'e bas</div>` : ""}</div>`}<span class="msg-time">${hhmm(m.ts)}${m.model ? " · " + esc(shortModel(m.model)) : ""}</span></div>`;
     }
     if (busy[kind]) html += `<div class="msg ai"><p class="cal-note typing">${icon("sparkle")} Gemini düşünüyor…</p></div>`;
     return html;
