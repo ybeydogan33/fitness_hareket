@@ -2193,12 +2193,14 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   }
   const QUICK_KEY = "fitness-quick-last"; // son girilen bant/antrenman değerleri
   let quickLast = readJSON(QUICK_KEY) || {};
+  const treadOk = (inc, spd, min) => inc >= 0 && inc <= 30 && spd > 0 && spd <= 25 && min > 0 && min < 300;
+  function rememberQuick(x) { Object.assign(quickLast, x); localStorage.setItem(QUICK_KEY, JSON.stringify(quickLast)); }
   let quickOpen = true;
   function quickHTML() {
     const day = entriesOf(calDate);
     const cnt = (id) => (day.find((e) => e.q === "drink:" + id)?.n || 0);
     const stepE = day.find((e) => e.q === "steps");
-    const td = treadDefaults();
+    const td = quickLast.tread || treadDefaults(); // en son girilen; hiç girilmediyse programdaki
     const planned = workoutOn(calDate), skipped = isSkipped(calDate);
     const titles = workoutTitles();
     const wSel = planned;
@@ -2322,16 +2324,16 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
       const v = $("#qWork").value, title = v === "__other" ? "Ağırlık" : v;
       const ex = n0(numIn("qEx"));
       if (!(ex > 0 && ex <= 20)) { toast("Eklenmedi", "Kaç hareket yaptığını yaz (1–20).", true); return true; }
-      quickLast.wN = ex;
-      localStorage.setItem(QUICK_KEY, JSON.stringify(quickLast));
+      rememberQuick({ wN: ex });
       addQuick(k, workoutEntry(title, ex));
       toast("Antrenman eklendi", `${toastDay(k)}${title} · ${ex} hareket · ${fmt(workoutCalc(ex).kcal)} kcal`);
       return true;
     }
     if (kind === "tread") {
       const inc = numIn("qInc"), spd = numIn("qSpd"), min = n0(numIn("qMin"));
-      if (!(inc >= 0 && inc <= 30) || !(spd > 0 && spd <= 25) || !(min > 0 && min < 300)) { toast("Eklenmedi", "Eğim (0–30), hız (km/s) ve dakikayı yaz.", true); return true; }
-      addQuick(k, treadEntry(inc, spd, min)); // sonra alanlar programdaki varsayılana döner
+      if (!treadOk(inc, spd, min)) { toast("Eklenmedi", "Eğim (0–30), hız (km/s) ve dakikayı yaz.", true); return true; }
+      rememberQuick({ tread: { inc, spd, min } }); // alanlar son girilen değerlerde kalır
+      addQuick(k, treadEntry(inc, spd, min));
       const cnt = dayItems(k).acts.filter(isWalk).length;
       toast("Yürüyüş eklendi", `${toastDay(k)}${min} dk · ${fmt(treadCalc(inc, spd, min).kcal)} kcal${cnt > 1 ? ` · toplam ${cnt} kayıt` : ""}`);
       return true;
@@ -2897,11 +2899,15 @@ ${pd ? `Son günlerin beslenme özeti:\n${pd}` : ""}`;
   $("#view-cal").addEventListener("toggle", (ev) => { if (ev.target.classList?.contains("quick")) quickOpen = ev.target.open; }, true);
   $("#view-cal").addEventListener("input", (ev) => {
     if (ev.target.id === "qEx") {
-      const h = $("#qWorkK"); if (h) h.textContent = workoutHint(workoutCalc(n0(numIn("qEx"))));
+      const ex = n0(numIn("qEx"));
+      if (ex > 0 && ex <= 20) rememberQuick({ wN: ex });
+      const h = $("#qWorkK"); if (h) h.textContent = workoutHint(workoutCalc(ex));
       return;
     }
     if (!["qInc", "qSpd", "qMin"].includes(ev.target.id)) return;
-    const c = treadCalc(numIn("qInc"), numIn("qSpd"), numIn("qMin"));
+    const inc = numIn("qInc"), spd = numIn("qSpd"), min = n0(numIn("qMin"));
+    if ($("#qInc").value !== "" && treadOk(inc, spd, min)) rememberQuick({ tread: { inc, spd, min } });
+    const c = treadCalc(inc, spd, min);
     const h = $("#qTreadK"); if (h) h.textContent = treadHint(c);
   });
   $("#view-cal").addEventListener("change", async (ev) => {
